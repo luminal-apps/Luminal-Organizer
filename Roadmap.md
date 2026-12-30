@@ -14,7 +14,7 @@ are not agreed on.
 - **History tab** (the clock): deleted items, like a trash bin. Until then, only Undo brings something back.
   - *Suggested:* items stay until removed by hand, with an "Empty" button that asks first.
   - *Suggested:* a restored task returns to its group and status, together with the group if that was deleted too.
-- **Info tab**: contents not decided.
+- **Info tab**: has Export and Import; what else goes there is not decided.
 
 ## New features
 
@@ -29,7 +29,6 @@ are not agreed on.
 - **Reordering tasks**: long press a task, then drag and drop it to its new place.
   - Open question: whether dragging can also move it to another status of its group.
 - **Layers tab**: a new vertical tab for groceries.
-- **Export/Import of the app state**
 
 ## Decided against
 

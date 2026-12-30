@@ -11,9 +11,15 @@ struct Inbox {
     text: Option<Option<String>>,
     /// Left, top, right, bottom, in pixels.
     insets: [i32; 4],
+    /// The place picked for an export, as the system names it.
+    export_to: Option<String>,
+    /// Whether the export was written.
+    exported: Option<bool>,
+    /// The content of the file picked for an import. `Some(None)`: it could not be read.
+    import: Option<Option<Vec<u8>>>,
 }
 
-static INBOX: Mutex<Inbox> = Mutex::new(Inbox { text: None, insets: [0; 4] });
+static INBOX: Mutex<Inbox> = Mutex::new(Inbox { text: None, insets: [0; 4], export_to: None, exported: None, import: None });
 static CTX: OnceLock<Context> = OnceLock::new();
 
 fn inbox() -> MutexGuard<'static, Inbox> {
@@ -28,6 +34,18 @@ pub fn take_text() -> Option<Option<String>> {
     inbox().text.take()
 }
 
+pub fn take_export_target() -> Option<String> {
+    inbox().export_to.take()
+}
+
+pub fn take_exported() -> Option<bool> {
+    inbox().exported.take()
+}
+
+pub fn take_import() -> Option<Option<Vec<u8>>> {
+    inbox().import.take()
+}
+
 /// The parts of the window under system bars and cut-outs, in pixels.
 pub fn insets() -> [i32; 4] {
     inbox().insets
@@ -35,7 +53,7 @@ pub fn insets() -> [i32; 4] {
 
 #[cfg(not(target_os = "android"))]
 mod sys {
-    use super::Theme;
+    use super::{Theme, inbox};
 
     /// False: there is no native text box here.
     pub fn ask_text(_theme: &Theme, _title: &str, _initial: &str, _ok: &str, _cancel: &str) -> bool {
@@ -43,14 +61,28 @@ mod sys {
     }
     pub fn set_light_bars(_light: bool) {}
     pub fn leave() {}
+
+    /// The preview has no file picker: it always uses this file.
+    fn export_file() -> std::path::PathBuf {
+        std::env::temp_dir().join("luminal-organizer-export.json")
+    }
+    pub fn pick_export() {
+        inbox().export_to = Some(export_file().to_string_lossy().into_owned());
+    }
+    pub fn write_export(target: &str, data: &[u8]) {
+        inbox().exported = Some(std::fs::write(target, data).is_ok());
+    }
+    pub fn pick_import() {
+        inbox().import = Some(std::fs::read(export_file()).ok());
+    }
 }
 
 #[cfg(target_os = "android")]
 mod sys {
     use super::{CTX, Theme, inbox};
     use crate::theme::BUTTON;
-    use jni::objects::{JClass, JObject, JString, JValue};
-    use jni::sys::jint;
+    use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
+    use jni::sys::{jboolean, jint};
     use jni::{JNIEnv, JavaVM};
     use std::sync::OnceLock;
     use winit::platform::android::activity::AndroidApp;
@@ -113,13 +145,49 @@ mod sys {
         });
     }
 
+    /// Lets the user choose where to export. The answer is `take_export_target`, if they do.
+    pub fn pick_export() {
+        let asked = with_activity(|env, activity| {
+            env.call_method(activity, "pickExport", "()V", &[])?;
+            Ok(())
+        });
+        if !asked {
+            inbox().exported = Some(false);
+        }
+    }
+
+    /// Writes in the background. The answer is `take_exported`.
+    pub fn write_export(target: &str, data: &[u8]) {
+        let asked = with_activity(|env, activity| {
+            let target = env.new_string(target)?;
+            let data = env.byte_array_from_slice(data)?;
+            let args = [JValue::Object(&target), JValue::Object(&data)];
+            env.call_method(activity, "writeExport", "(Ljava/lang/String;[B)V", &args)?;
+            Ok(())
+        });
+        if !asked {
+            inbox().exported = Some(false);
+        }
+    }
+
+    /// Lets the user choose a file to import. The answer is `take_import`, if they do.
+    pub fn pick_import() {
+        let asked = with_activity(|env, activity| {
+            env.call_method(activity, "pickImport", "()V", &[])?;
+            Ok(())
+        });
+        if !asked {
+            inbox().import = Some(None);
+        }
+    }
+
     fn wake() {
         if let Some(ctx) = CTX.get() {
             ctx.request_repaint();
         }
     }
 
-    // SAFETY (both): the names match `MainActivity`'s native methods and no other symbol.
+    // SAFETY (all): the names match `MainActivity`'s native methods and no other symbol.
     #[unsafe(no_mangle)]
     extern "system" fn Java_io_github_luminal_1apps_organizer_MainActivity_onText(mut env: JNIEnv, _: JClass, text: JString) {
         let text = if text.is_null() { None } else { env.get_string(&text).ok().map(String::from) };
@@ -137,6 +205,30 @@ mod sys {
         bottom: jint,
     ) {
         inbox().insets = [left, top, right, bottom];
+        wake();
+    }
+
+    #[unsafe(no_mangle)]
+    extern "system" fn Java_io_github_luminal_1apps_organizer_MainActivity_onExportPicked(
+        mut env: JNIEnv,
+        _: JClass,
+        target: JString,
+    ) {
+        let target = env.get_string(&target).ok().map(String::from);
+        inbox().export_to = target;
+        wake();
+    }
+
+    #[unsafe(no_mangle)]
+    extern "system" fn Java_io_github_luminal_1apps_organizer_MainActivity_onExported(_: JNIEnv, _: JClass, ok: jboolean) {
+        inbox().exported = Some(ok != 0);
+        wake();
+    }
+
+    #[unsafe(no_mangle)]
+    extern "system" fn Java_io_github_luminal_1apps_organizer_MainActivity_onImport(env: JNIEnv, _: JClass, data: JByteArray) {
+        let data = if data.is_null() { None } else { env.convert_byte_array(&data).ok() };
+        inbox().import = Some(data);
         wake();
     }
 }

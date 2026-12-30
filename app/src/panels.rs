@@ -1,6 +1,7 @@
 //! Drawing. Each panel gets a rectangle and paints itself in it, sized for fingers.
 use crate::app::{App, Ask, Tab, TextBox, medium};
 use crate::icons::Icon;
+use crate::platform;
 use crate::theme::{self, ACCENT, BUTTON, VIEW_FRAME};
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
@@ -63,7 +64,7 @@ impl App {
                 self.toolbar(ui, bar);
             }
             Tab::History => self.empty(ui, body, Msg::HistorySoon),
-            Tab::Info => self.empty(ui, body, Msg::InfoSoon),
+            Tab::Info => self.info(ui, body),
             Tab::Settings => self.settings(ui, body),
         }
         self.toast_bar(ui, panel);
@@ -383,17 +384,48 @@ impl App {
         ui.painter().text(r.center(), Align2::CENTER_CENTER, self.t(msg), font(15.0), self.theme().muted);
     }
 
+    /// The title of a section in a panel.
+    fn heading(&self, ui: &mut Ui, msg: Msg) {
+        let (h, _) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
+        let font = FontId::new(14.0, medium());
+        label(ui, h.left_center() + vec2(0.0, 4.0), self.t(msg), font, self.theme().muted, h.width(), 1);
+    }
+
+    /// A button as wide as the panel: an outlined pill, like PhotoCraft's Quick Actions.
+    fn panel_button(&self, ui: &mut Ui, name: &str) -> egui::Response {
+        let th = self.theme();
+        // The gap between buttons belongs to them, for fingers.
+        let (row, re) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::click());
+        let pill = row.shrink2(vec2(0.0, 4.0));
+        let fill = if re.is_pointer_button_down_on() { th.pressed } else { th.panel };
+        ui.painter().rect(pill, pill.height() / 2.0, fill, Stroke::new(1.5, th.text), StrokeKind::Inside);
+        ui.painter().text(pill.center(), Align2::CENTER_CENTER, name, font(16.0), th.text);
+        re
+    }
+
+    fn info(&mut self, ui: &mut Ui, r: Rect) {
+        ui.scope_builder(UiBuilder::new().max_rect(r.shrink2(vec2(14.0, 0.0))), |ui| {
+            ui.set_clip_rect(r);
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                self.heading(ui, Msg::AppData);
+                for (msg, run) in [(Msg::Export, App::export as fn(&mut App)), (Msg::Import, |_| platform::pick_import())] {
+                    let re = self.panel_button(ui, self.t(msg));
+                    if re.clicked() {
+                        run(self);
+                    }
+                }
+            });
+        });
+    }
+
     fn settings(&mut self, ui: &mut Ui, r: Rect) {
         let th = self.theme();
         ui.scope_builder(UiBuilder::new().max_rect(r.shrink2(vec2(14.0, 0.0))), |ui| {
             ui.set_clip_rect(r);
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-                let heading = |ui: &mut Ui, s: &str| {
-                    let (h, _) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
-                    label(ui, h.left_center() + vec2(0.0, 4.0), s, FontId::new(14.0, medium()), th.muted, h.width(), 1);
-                };
-                heading(ui, self.t(Msg::Theme));
+                self.heading(ui, Msg::Theme);
                 let (swatches, _) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::hover());
                 let size = ((swatches.width() - 24.0) / 4.0).min(48.0);
                 for (i, id) in theme::ALL.into_iter().enumerate() {
@@ -406,7 +438,7 @@ impl App {
                         self.set_theme(id);
                     }
                 }
-                heading(ui, self.t(Msg::Language));
+                self.heading(ui, Msg::Language);
                 for (name, value) in
                     [(self.t(Msg::LanguageSystem), None), ("English", Some(Lang::En)), ("Русский", Some(Lang::Ru))]
                 {
@@ -513,6 +545,26 @@ impl App {
             }
             if delete {
                 self.delete(ui.ctx(), item);
+            }
+        }
+        if let Some(doc) = self.confirm_import.take() {
+            let color = self.theme().text;
+            let count =
+                |msg, doc: &organizer_core::Document| format!("{}: {}", self.t(msg), task_count(self.lang(), doc.task_count()));
+            let lines =
+                [count(Msg::ImportInFile, &doc), count(Msg::ImportInApp, &self.doc), self.t(Msg::ImportQuestion).to_owned()];
+            let ((), cancel, replace) = self.dialog(ui, "import", self.t(Msg::Import), self.t(Msg::Replace), |ui| {
+                for s in &lines {
+                    let g = text(ui, s, font(15.0), color, 268.0, 4);
+                    let (r, _) = ui.allocate_exact_size(vec2(268.0, g.size().y + 6.0), Sense::hover());
+                    ui.painter().galley(r.min, g, color);
+                }
+            });
+            if replace {
+                self.import(doc);
+                ui.ctx().request_repaint();
+            } else if !cancel {
+                self.confirm_import = Some(doc);
             }
         }
         if let Some(TextBox { title, text: mut value, fresh }) = self.text_box.take() {

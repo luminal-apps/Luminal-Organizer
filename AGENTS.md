@@ -30,7 +30,7 @@ Luminal Organizer is a task organizer for Android phones with the look of an ima
 | `app/src/panels.rs` | Drawing: each panel paints itself into a rectangle |
 | `app/src/platform.rs` | Calls between Rust and Java |
 | `app/src/touch.rs` | Repairs touch events, see below |
-| `android/java/…/MainActivity.java` | Text box, system bars, leaving the app |
+| `android/java/…/MainActivity.java` | Text box, system bars, file picker, leaving the app |
 | `scripts/build-apk.sh` | Builds and signs the APK without Gradle |
 
 ## Things that are easy to break

@@ -2,6 +2,8 @@ package io.github.luminal_apps.organizer;
 
 import android.app.Dialog;
 import android.app.NativeActivity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Typeface;
@@ -9,10 +11,12 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
@@ -27,6 +31,12 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.time.LocalDate;
+
 /** The window the Rust code draws in, plus the few things only Java can do. */
 public final class MainActivity extends NativeActivity {
     static {
@@ -39,6 +49,19 @@ public final class MainActivity extends NativeActivity {
 
     /** The parts of the window under system bars and cut-outs, in pixels. */
     private static native void onInsets(int left, int top, int right, int bottom);
+
+    /** The user chose where to export. Rust answers with writeExport. */
+    private static native void onExportPicked(String uri);
+
+    private static native void onExported(boolean ok);
+
+    /** The content of the file to import, or null when it can't be read. */
+    private static native void onImport(byte[] data);
+
+    private static final int EXPORT = 1;
+    private static final int IMPORT = 2;
+    /** Far above any real export; keeps a wrongly picked video out of memory. */
+    private static final int MAX_IMPORT = 16 << 20;
 
     private Dialog dialog;
 
@@ -203,6 +226,93 @@ public final class MainActivity extends NativeActivity {
             box.show();
             edit.requestFocus();
         });
+    }
+
+    /** Called from Rust. The system's file picker gives access to the picked file only, so no permission is needed. */
+    void pickExport() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/json")
+                .putExtra(Intent.EXTRA_TITLE, "luminal-organizer-" + LocalDate.now() + ".json");
+        runOnUiThread(() -> {
+            if (!pick(intent, EXPORT)) {
+                onExported(false);
+            }
+        });
+    }
+
+    /** Called from Rust. Any type of file, because not every Android version and app knows JSON. */
+    void pickImport() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        runOnUiThread(() -> {
+            if (!pick(intent, IMPORT)) {
+                onImport(null);
+            }
+        });
+    }
+
+    private boolean pick(Intent intent, int request) {
+        try {
+            startActivityForResult(intent, request);
+            return true;
+        } catch (ActivityNotFoundException e) {
+            Log.e("organizer", "no file picker", e);
+            return false;
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+        if (uri == null) {
+            return;
+        }
+        if (request == EXPORT) {
+            onExportPicked(uri.toString());
+        } else if (request == IMPORT) {
+            // The file may be in a cloud, so not on the UI thread.
+            new Thread(() -> onImport(read(uri))).start();
+        }
+    }
+
+    private byte[] read(Uri uri) {
+        try (InputStream in = getContentResolver().openInputStream(uri)) {
+            if (in == null) {
+                return null;
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[1 << 16];
+            for (int n; (n = in.read(buffer)) >= 0; ) {
+                out.write(buffer, 0, n);
+                if (out.size() > MAX_IMPORT) {
+                    Log.e("organizer", "the file to import is too large");
+                    return null;
+                }
+            }
+            return out.toByteArray();
+        } catch (IOException | RuntimeException e) {
+            Log.e("organizer", "reading the import", e);
+            return null;
+        }
+    }
+
+    /** Called from Rust. */
+    void writeExport(String uri, byte[] data) {
+        new Thread(() -> {
+            boolean ok = false;
+            // "t" empties a longer file that is being replaced.
+            try (OutputStream out = getContentResolver().openOutputStream(Uri.parse(uri), "wt")) {
+                if (out != null) {
+                    out.write(data);
+                    out.flush();
+                    ok = true;
+                }
+            } catch (IOException | RuntimeException e) {
+                Log.e("organizer", "writing the export", e);
+                ok = false;
+            }
+            onExported(ok);
+        }).start();
     }
 
     private int dp(int value) {

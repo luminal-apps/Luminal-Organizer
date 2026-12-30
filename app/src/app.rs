@@ -1,7 +1,10 @@
 //! The app's state, and everything that changes the tasks.
 use crate::{icons::Icons, platform, theme};
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily, Rect, pos2};
-use organizer_core::{Document, Item, Lang, Msg, Removed, Status, ThemeId, store::Store};
+use organizer_core::{
+    Document, Item, Lang, Msg, Removed, Status, ThemeId,
+    store::{self, Store, Unusable},
+};
 use std::{path::Path, sync::Arc, time::Duration};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -45,6 +48,8 @@ pub struct App {
     asked: Option<Ask>,
     pub text_box: Option<TextBox>,
     pub confirm_delete: Option<Item>,
+    /// A file read for an import, waiting for a yes.
+    pub confirm_import: Option<Document>,
     pub toast: Option<Toast>,
     pending_toast: Option<Msg>,
     /// The theme the system bars and egui's own widgets were last set to.
@@ -76,6 +81,7 @@ impl App {
             asked: None,
             text_box: None,
             confirm_delete: None,
+            confirm_import: None,
             toast: None,
             pending_toast,
             shown_theme: None,
@@ -95,12 +101,57 @@ impl App {
     }
 
     pub fn save(&mut self) {
-        if self.read_only {
-            self.pending_toast = Some(Msg::SaveFailed);
-        } else if let Err(e) = self.store.save(&self.doc) {
-            log::error!("saving tasks: {e}");
+        if !self.try_save(&self.doc) {
             self.pending_toast = Some(Msg::SaveFailed);
         }
+    }
+
+    fn try_save(&self, doc: &Document) -> bool {
+        !self.read_only && self.store.save(doc).inspect_err(|e| log::error!("saving tasks: {e}")).is_ok()
+    }
+
+    pub fn export(&mut self) {
+        // The tasks on screen are not the user's then: they must not pass for a backup.
+        if self.read_only {
+            self.pending_toast = Some(Msg::ExportFailed);
+        } else {
+            platform::pick_export();
+        }
+    }
+
+    /// Goes on with an export or import once the system has answered.
+    fn continue_files(&mut self) {
+        if let Some(target) = platform::take_export_target() {
+            match store::to_json(&self.doc) {
+                Ok(data) if !self.read_only => platform::write_export(&target, &data),
+                _ => self.pending_toast = Some(Msg::ExportFailed),
+            }
+        }
+        if let Some(ok) = platform::take_exported() {
+            self.pending_toast = Some(if ok { Msg::Exported } else { Msg::ExportFailed });
+        }
+        if let Some(data) = platform::take_import() {
+            match data.map(|d| store::parse(&d)) {
+                Some(Ok(doc)) => self.confirm_import = Some(doc),
+                Some(Err(Unusable::Unreadable)) => self.pending_toast = Some(Msg::ImportUnreadable),
+                Some(Err(Unusable::Newer)) => self.pending_toast = Some(Msg::ImportNewer),
+                None => self.pending_toast = Some(Msg::ImportFailed),
+            }
+        }
+    }
+
+    /// Replaces everything, once the new document is safely stored.
+    pub fn import(&mut self, doc: Document) {
+        if !self.try_save(&doc) {
+            self.pending_toast = Some(Msg::SaveFailed);
+            return;
+        }
+        self.doc = doc;
+        // These belong to the old document, whose ids mean other items in the new one.
+        self.selected = None;
+        self.confirm_delete = None;
+        self.toast = None;
+        self.pending_toast = Some(Msg::Imported);
     }
 
     pub fn say(&mut self, ctx: &egui::Context, msg: Msg, undo: Option<Removed>) {
@@ -187,7 +238,7 @@ impl App {
     fn back(&mut self, ctx: &egui::Context) {
         if egui::Popup::is_any_open(ctx) {
             egui::Popup::close_all(ctx);
-        } else if self.confirm_delete.take().is_none() {
+        } else if self.confirm_import.take().is_none() && self.confirm_delete.take().is_none() {
             platform::leave();
         }
     }
@@ -209,6 +260,7 @@ impl eframe::App for App {
         if let Some(text) = platform::take_text() {
             self.answer(text);
         }
+        self.continue_files();
         // Android's Back.
         if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::BrowserBack)) {
             self.back(&ctx);

@@ -8,6 +8,15 @@ pub struct Store {
     path: PathBuf,
 }
 
+/// Why bytes are not a usable document.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unusable {
+    /// Not a document of this app.
+    Unreadable,
+    /// From a newer app: it may hold what this one would drop on saving.
+    Newer,
+}
+
 pub struct Loaded {
     pub document: Document,
     /// The stored file could not be used; it was kept under another name.
@@ -24,7 +33,7 @@ impl Store {
     pub fn load(&self, lang: Lang) -> io::Result<Loaded> {
         match fs::read(&self.path) {
             Ok(bytes) => {
-                if let Some(document) = parse(&bytes) {
+                if let Ok(document) = parse(&bytes) {
                     return Ok(Loaded { document, recovered: false });
                 }
                 fs::rename(&self.path, self.free_copy_name())?;
@@ -52,21 +61,32 @@ impl Store {
         }
         let tmp = self.path.with_extension("json.tmp");
         let mut file = File::create(&tmp)?;
-        file.write_all(&serde_json::to_vec_pretty(document)?)?;
+        file.write_all(&to_json(document)?)?;
         file.sync_all()?;
         fs::rename(&tmp, &self.path)
     }
 }
 
-fn parse(bytes: &[u8]) -> Option<Document> {
-    let mut document: Document = serde_json::from_slice(bytes).ok()?;
-    // A newer app's file may hold what this one would drop on saving.
-    if document.version > VERSION {
-        return None;
+/// The stored form, which is also what Export writes.
+pub fn to_json(document: &Document) -> io::Result<Vec<u8>> {
+    Ok(serde_json::to_vec_pretty(document)?)
+}
+
+/// Reads the stored form, from the app's own file or an exported one.
+pub fn parse(bytes: &[u8]) -> Result<Document, Unusable> {
+    // The version is read by itself first: the rest of a newer file may have another shape.
+    #[derive(serde::Deserialize)]
+    struct Header {
+        version: u32,
     }
+    let header: Header = serde_json::from_slice(bytes).map_err(|_| Unusable::Unreadable)?;
+    if header.version > VERSION {
+        return Err(Unusable::Newer);
+    }
+    let mut document: Document = serde_json::from_slice(bytes).map_err(|_| Unusable::Unreadable)?;
     document.version = VERSION;
     document.repair_ids();
-    Some(document)
+    Ok(document)
 }
 
 #[cfg(test)]
@@ -112,6 +132,17 @@ mod tests {
             assert!(store.load(Lang::En).unwrap().recovered);
             assert_eq!(fs::read_to_string(dir.0.join("tasks.unreadable-1.json")).unwrap(), text);
         }
+    }
+
+    #[test]
+    fn an_export_is_read_back_and_other_files_are_refused() {
+        let mut d = Document::sample(Lang::Ru);
+        d.settings.language = Some(Lang::Ru);
+        assert_eq!(parse(&to_json(&d).unwrap()), Ok(d));
+        for text in ["", "{}", "[1]", "\u{0}PNG", r#"{"version":1}"#] {
+            assert_eq!(parse(text.as_bytes()), Err(Unusable::Unreadable), "{text}");
+        }
+        assert_eq!(parse(br#"{"version":2,"boards":[]}"#), Err(Unusable::Newer));
     }
 
     #[test]

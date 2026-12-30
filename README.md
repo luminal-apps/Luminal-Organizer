@@ -27,10 +27,11 @@ bottom work on the selected row:
 | Half-filled circle | Item preferences (not made yet) |
 
 Tap an arrow to fold, double-tap a name to rename, and use the checkbox to dim a row and all in it.
-Settings has four interface brightnesses and two languages, English and Russian.
+Settings has four interface brightnesses and two languages, English and Russian. Info has Export and Import:
+all tasks and settings as one JSON file, for a backup or another phone. Import replaces what is in the app.
 
-Not made yet: the canvas behind the navigator, the History panel (deleted items), the Info
-panel and item preferences. These and further plans are in [Roadmap.md](Roadmap.md).
+Not made yet: the canvas behind the navigator, the History panel (deleted items) and item
+preferences. These and further plans are in [Roadmap.md](Roadmap.md).
 
 ## Build
 

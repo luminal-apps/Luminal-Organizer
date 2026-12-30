@@ -134,6 +134,10 @@ impl Document {
         doc
     }
 
+    pub fn task_count(&self) -> usize {
+        self.groups.iter().map(Group::task_count).sum()
+    }
+
     fn new_id(&mut self) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
