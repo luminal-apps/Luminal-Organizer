@@ -3,7 +3,6 @@
 Luminal Organizer is a task organizer for Android phones with the look of an image editor's panels, in Rust with egui.
 
 - `README.md`: what it does and how to build it.
-- `Concept.md`: the author's own words and decisions. Read it before changing behaviour, and add new decisions to it.
 - `Roadmap.md`: what is not made yet. Entries marked *suggested* are not agreed on; ask before building them.
 
 ## Rules

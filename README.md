@@ -1,7 +1,6 @@
 # Luminal Organizer
 
 A task organizer for Android phones that looks like an image editor's panels, written in Rust.
-The idea and the decisions behind it are in [Concept.md](Concept.md).
 
 Tasks live in groups (Work, Life, Hobby and your own), each with three statuses. The buttons at the
 bottom work on the selected row:
