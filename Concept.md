@@ -47,6 +47,10 @@ Read as "not implemented yet": the button shows a placeholder for now.
 
 > I want it to be versatile. So other people can use it. But my phone has Android 13. Idk which CPU
 
+**Should tasks be movable between groups, for example from Work to Life?**
+
+> No
+
 **Workflow**
 
 > I also want to add: you can do commits and branches. And for testing we should use an emulator
