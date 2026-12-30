@@ -15,6 +15,8 @@ const TAB: f32 = 38.0;
 const TITLE: f32 = 40.0;
 const STRIP: f32 = 50.0;
 const BAR: f32 = 50.0;
+/// The flyout buttons. The panels of one group share a tab bar, and a grip separates the groups.
+const GROUPS: [&[Tab]; 3] = [&[Tab::Actions, Tab::History], &[Tab::Info], &[Tab::Settings]];
 
 fn font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Proportional)
@@ -52,13 +54,7 @@ impl App {
         let (panel, strip) = main.split_left_right_at_x(main.right() - STRIP);
         self.strip(ui, strip);
         let (tabs, body) = split_top(panel, TAB);
-        let title = match self.tab {
-            Tab::Actions => Msg::Actions,
-            Tab::History => Msg::History,
-            Tab::Info => Msg::Info,
-            Tab::Settings => Msg::Settings,
-        };
-        self.tab_bar(ui, tabs, self.t(title));
+        self.panel_tabs(ui, tabs);
         match self.tab {
             Tab::Actions => {
                 self.panel_menu(ui, tabs);
@@ -74,22 +70,51 @@ impl App {
         self.dialogs(ui);
     }
 
-    fn tab_bar(&self, ui: &Ui, r: Rect, title: &str) {
+    /// The open panel's tab, next to those of the other panels in its group.
+    fn panel_tabs(&mut self, ui: &Ui, r: Rect) {
+        let th = self.theme();
+        self.tab_bar(ui, r);
+        let mut left = r.left();
+        for &tab in GROUPS.into_iter().find(|g| g.contains(&self.tab)).unwrap_or_default() {
+            let rect = self.tab_title(ui, r.with_min_x(left), self.t(tab_name(tab)), self.tab == tab);
+            let re = ui.interact(rect, Id::unique(("tab-title", tab as u8)), Sense::click());
+            if re.clicked() {
+                self.tab = tab;
+            } else if re.is_pointer_button_down_on() && self.tab != tab {
+                ui.painter().rect_filled(rect, 0.0, th.pressed.gamma_multiply(0.5));
+            }
+            left = rect.right();
+        }
+    }
+
+    /// The empty bar behind tab titles.
+    fn tab_bar(&self, ui: &Ui, r: Rect) {
+        let th = self.theme();
+        ui.painter().rect_filled(r, 0.0, th.sunken);
+        ui.painter().hline(r.x_range(), r.top(), Stroke::new(1.0, th.line));
+    }
+
+    /// Draws one tab at the left of `r`, and returns its place.
+    fn tab_title(&self, ui: &Ui, r: Rect, title: &str, open: bool) -> Rect {
         let th = self.theme();
         let p = ui.painter();
-        p.rect_filled(r, 0.0, th.sunken);
-        let g = text(ui, title, FontId::new(15.0, medium()), th.text, r.width() - 80.0, 1);
+        let color = if open { th.text } else { th.muted };
+        let g = text(ui, title, FontId::new(15.0, medium()), color, r.width() - 80.0, 1);
         let tab = Rect::from_min_size(r.min, vec2(g.size().x + 24.0, r.height()));
-        p.rect_filled(tab, 0.0, th.panel);
+        if open {
+            p.rect_filled(tab, 0.0, th.panel);
+            p.hline(tab.x_range(), tab.top(), Stroke::new(1.0, th.line));
+        }
         p.vline(tab.right(), tab.y_range(), Stroke::new(1.0, th.line));
-        p.hline(r.x_range(), r.top(), Stroke::new(1.0, th.line));
-        p.galley(pos2(tab.left() + 12.0, tab.center().y - g.size().y / 2.0), g, th.text);
+        p.galley(pos2(tab.left() + 12.0, tab.center().y - g.size().y / 2.0), g, color);
+        tab
     }
 
     fn navigator(&mut self, ui: &mut Ui, r: Rect) {
         let th = self.theme();
         let (tabs, body) = split_top(r, TAB);
-        self.tab_bar(ui, tabs, self.t(Msg::Navigator));
+        self.tab_bar(ui, tabs);
+        self.tab_title(ui, tabs, self.t(Msg::Navigator), true);
         let (view, controls) = body.split_top_bottom_at_y((body.bottom() - 46.0).max(body.top()));
         let view = view.shrink2(vec2(8.0, 6.0));
         if view.is_positive() {
@@ -154,25 +179,27 @@ impl App {
         ui.painter().vline(r.left(), r.y_range(), Stroke::new(1.0, th.line));
         ui.painter().hline(r.x_range(), r.top(), Stroke::new(1.0, th.line));
         let mut y = r.top() + 8.0;
-        for (tab, icon) in
-            [(Tab::Actions, Icon::Play), (Tab::History, Icon::History), (Tab::Info, Icon::Info), (Tab::Settings, Icon::Settings)]
-        {
+        for group in GROUPS {
             for i in 0..8 {
                 let x = r.center().x - 12.25 + i as f32 * 3.5;
                 ui.painter().vline(x, y..=y + 6.0, Stroke::new(1.0, th.edge));
             }
-            let b = Rect::from_min_size(pos2(r.left() + 2.0, y + 8.0), vec2(r.width() - 4.0, 46.0));
-            let re = ui.interact(b, Id::unique(("tab", tab as u8)), Sense::click());
-            if re.clicked() {
-                self.tab = tab;
+            y += 8.0;
+            for &tab in group {
+                let b = Rect::from_min_size(pos2(r.left() + 2.0, y), vec2(r.width() - 4.0, 46.0));
+                let re = ui.interact(b, Id::unique(("tab", tab as u8)), Sense::click());
+                if re.clicked() {
+                    self.tab = tab;
+                }
+                if self.tab == tab {
+                    ui.painter().rect(b, 3.0, th.selected, Stroke::new(1.5, ACCENT), StrokeKind::Inside);
+                } else if re.is_pointer_button_down_on() {
+                    ui.painter().rect_filled(b, 3.0, th.pressed);
+                }
+                self.icons.paint(ui.painter(), tab_icon(tab), b.center(), 26.0, th.text);
+                y = b.bottom();
             }
-            if self.tab == tab {
-                ui.painter().rect(b, 3.0, th.selected, Stroke::new(1.5, ACCENT), StrokeKind::Inside);
-            } else if re.is_pointer_button_down_on() {
-                ui.painter().rect_filled(b, 3.0, th.pressed);
-            }
-            self.icons.paint(ui.painter(), icon, b.center(), 26.0, th.text);
-            y = b.bottom() + 8.0;
+            y += 8.0;
         }
     }
 
@@ -505,6 +532,24 @@ impl App {
                 self.text_box = Some(TextBox { title, text: value, fresh: false });
             }
         }
+    }
+}
+
+fn tab_name(tab: Tab) -> Msg {
+    match tab {
+        Tab::Actions => Msg::Actions,
+        Tab::History => Msg::History,
+        Tab::Info => Msg::Info,
+        Tab::Settings => Msg::Settings,
+    }
+}
+
+fn tab_icon(tab: Tab) -> Icon {
+    match tab {
+        Tab::Actions => Icon::Play,
+        Tab::History => Icon::History,
+        Tab::Info => Icon::Info,
+        Tab::Settings => Icon::Settings,
     }
 }
 

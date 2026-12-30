@@ -59,6 +59,8 @@ Read as "not implemented yet": the button shows a placeholder for now.
 
 > Also, add a vertical tab button "history" (the history panel logo from photocraft). It will contain deleted items, like trash bin. But for now it's a placeholder
 
+> Group "Actions" and "History" flyout buttons together, so they appear as tabs, and there is not separator between the buttons
+
 **Workflow**
 
 > I also want to add: you can do commits and branches. And for testing we should use an emulator
