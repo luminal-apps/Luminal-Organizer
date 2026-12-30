@@ -5,7 +5,7 @@ A task organizer for Android phones that looks like an image editor's panels, wr
 **Alpha stage:** the app is in early development. Some parts are still placeholders, and things may change.
 
 <p align="center">
-  <img src="docs/screenshot.png" height="400" alt="The app: the Navigator on top, and groups of tasks in the Actions panel below">
+  <img src="docs/screenshot.png" alt="The app in its four color themes: the Navigator on top, and groups of tasks in the Actions panel below">
 </p>
 
 The interface is inspired by Adobe Photoshop, mainly its Actions panel. If you are used to working in an

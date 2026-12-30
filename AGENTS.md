@@ -48,6 +48,24 @@ Luminal Organizer is a task organizer for Android phones with the look of an ima
   app to the background instead of closing it.
 - **System bars:** the app draws behind them. Lay things out inside the `safe` rectangle in `App::ui`.
 
+## Updating the README screenshot
+
+`docs/screenshot.png` shows the four themes side by side. Take it again when the main screen changes visibly:
+
+1. Start a throwaway Android 13 emulator (see "Before committing"), 1080 × 2340, and install the current APK. Never use
+   the author's own tasks: only the sample ones seen in the present screenshot.
+2. Start the app once, so that it makes its file. Run `adb root`, then for each theme (`Dark`, `MediumGray`,
+   `LightGray`, `Light`): `am force-stop` the app, write the sample tasks into
+   `/data/data/io.github.luminal_apps.organizer/files/tasks.json` with
+   `"settings":{"theme":"Dark","language":"En"}`, and start the app again. Write with `cat new.json > tasks.json` in the
+   device's shell, which keeps the owner of the file.
+3. Clean the status bar with Android's demo mode: `settings put global sysui_demo_allowed 1`, then broadcasts of
+   `com.android.systemui.demo`: clock 10:00, full battery, Wi-Fi only, no notifications.
+4. Keep the view the same in all four: Life unfolded, Work and Hobby folded, "Go to the English club" selected by a tap,
+   all groups on screen. Capture with `adb exec-out screencap -p`.
+5. Scale each to 540 × 1170 and put them in a row in the order above, with transparent gaps of 20 pixels: 2220 × 1170 in
+   all. Look at the result, and update the `alt` text in `README.md` if it no longer fits.
+
 ## Before committing
 
 ```sh
