@@ -119,6 +119,8 @@ mod tests {
         let g = d.groups[2].id;
         let t = d.add_task(g, Status::Ideas, "Рисовать 🎨").unwrap();
         d.toggle_dimmed(Item::Task(t));
+        let gone = d.add_task(g, Status::Active, "Gone").unwrap();
+        d.remove(Item::Task(gone));
         store.save(&d).unwrap();
         assert_eq!(store.load(Lang::En).unwrap().document, d);
     }
@@ -149,6 +151,10 @@ mod tests {
     fn ids_stay_unique_when_the_file_has_a_low_counter() {
         let text = r#"{"version":1,"next_id":1,"groups":[{"id":4,"name":"A","ideas":{"tasks":[{"id":9,"title":"x"}]}}]}"#;
         let mut d = parse(text.as_bytes()).unwrap();
+        // Written before there was a history.
+        assert!(d.history.is_empty());
         assert!(d.add_task(4, Status::Ideas, "y").unwrap() > 9);
+        let text = r#"{"version":1,"next_id":1,"groups":[],"history":[{"task":{"id":7,"title":"x"},"group":12,"group_name":"A","status":"Ideas"}]}"#;
+        assert!(parse(text.as_bytes()).unwrap().add_group("B") > 12);
     }
 }

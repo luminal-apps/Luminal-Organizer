@@ -41,7 +41,9 @@ messages! {
     SampleCafe: "Go to mental cafe", "Сходить в ментальное кафе";
     SampleDinner: "Dinner", "Ужин";
     CanvasSoon: "Canvas preview: coming later", "Холст: появится позже";
-    HistorySoon: "Deleted items: coming later", "Удалённые элементы появятся позже";
+    HistoryEmpty: "No deleted tasks", "Нет удалённых задач";
+    Restored: "Restored", "Восстановлено";
+    CheckDeleted: "Check the tasks to delete first", "Сначала отметьте задачи для удаления";
     AppData: "Tasks and settings", "Задачи и настройки";
     Export: "Export to a file", "Экспорт в файл";
     Import: "Import from a file", "Импорт из файла";

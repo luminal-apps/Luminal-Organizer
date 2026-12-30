@@ -63,7 +63,11 @@ impl App {
                 self.tree(ui, list);
                 self.toolbar(ui, bar);
             }
-            Tab::History => self.empty(ui, body, Msg::HistorySoon),
+            Tab::History => {
+                let (list, bar) = body.split_top_bottom_at_y((body.bottom() - BAR).max(body.top()));
+                self.history(ui, list);
+                self.history_bar(ui, bar);
+            }
             Tab::Info => self.info(ui, body),
             Tab::Settings => self.settings(ui, body),
         }
@@ -345,7 +349,6 @@ impl App {
         let ctx = ui.ctx().clone();
         for (i, icon) in buttons.into_iter().enumerate() {
             let b = Rect::from_min_size(pos2(r.left() + 4.0 + i as f32 * w, r.top() + 1.0), vec2(w, r.height() - 1.0));
-            let re = ui.interact(b, Id::unique(("tool", i)), Sense::click());
             let target = match icon {
                 Icon::Stop => Some(Status::Backlog),
                 Icon::Record => Some(Status::Ideas),
@@ -359,12 +362,7 @@ impl App {
                 Icon::Properties => false,
                 _ => true,
             };
-            if re.is_pointer_button_down_on() {
-                ui.painter().rect_filled(b.shrink(3.0), 3.0, th.pressed);
-            }
-            let color = if live { th.text } else { th.text.gamma_multiply(0.42) };
-            self.icons.paint(ui.painter(), icon, b.center(), 24.0, color);
-            if !re.clicked() {
+            if !self.tool(ui, b, Id::unique(("tool", i)), icon, live) {
                 continue;
             }
             match (icon, target) {
@@ -377,6 +375,74 @@ impl App {
                 (Icon::Trash, _) => self.delete_selected(&ctx),
                 _ => self.say(&ctx, Msg::PropertiesSoon, None),
             }
+        }
+    }
+
+    /// One button of a bottom row, pale when it has nothing to work on. True when tapped.
+    fn tool(&mut self, ui: &Ui, b: Rect, id: Id, icon: Icon, live: bool) -> bool {
+        let th = self.theme();
+        let re = ui.interact(b, id, Sense::click());
+        if re.is_pointer_button_down_on() {
+            ui.painter().rect_filled(b.shrink(3.0), 3.0, th.pressed);
+        }
+        let color = if live { th.text } else { th.text.gamma_multiply(0.42) };
+        self.icons.paint(ui.painter(), icon, b.center(), 24.0, color);
+        re.clicked()
+    }
+
+    /// The deleted tasks, the latest on top. A tap puts one back.
+    fn history(&mut self, ui: &mut Ui, r: Rect) {
+        if self.doc.history.is_empty() {
+            self.empty(ui, r, Msg::HistoryEmpty);
+            return;
+        }
+        let th = self.theme();
+        let count = self.doc.history.len();
+        let mut restore = None;
+        ui.scope_builder(UiBuilder::new().max_rect(r), |ui| {
+            ui.set_clip_rect(r);
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            egui::ScrollArea::vertical().id_salt("history").auto_shrink(false).show_rows(ui, ROW, count, |ui, range| {
+                for deleted in self.doc.history.iter().rev().skip(range.start).take(range.len()) {
+                    let id = deleted.task.id;
+                    let (r, _) = ui.allocate_exact_size(vec2(r.width(), ROW), Sense::hover());
+                    let row = ui.interact(r, Id::unique(("deleted", id)), Sense::click());
+                    let check_area = Rect::from_min_size(r.min, vec2(44.0, r.height()));
+                    let check = ui.interact(check_area, Id::unique(("deleted-check", id)), Sense::click());
+                    if row.is_pointer_button_down_on() {
+                        ui.painter().rect_filled(r.shrink2(vec2(4.0, 0.0)), 0.0, th.pressed.gamma_multiply(0.5));
+                    }
+                    if check.clicked() && !self.checked.remove(&id) {
+                        self.checked.insert(id);
+                    }
+                    checkbox(ui, check_area.center(), self.checked.contains(&id), th.edge);
+                    let x = r.left() + 50.0;
+                    label(ui, pos2(x, r.center().y), &deleted.task.title, font(15.0), th.text, r.right() - 12.0 - x, 2);
+                    // The second tap of a double tap lands on the row that moved up: leave that one alone.
+                    if row.clicked() && !row.double_clicked() {
+                        restore = Some(id);
+                    }
+                }
+            });
+        });
+        if let Some(id) = restore {
+            self.restore_deleted(ui.ctx(), id);
+        }
+    }
+
+    fn history_bar(&mut self, ui: &mut Ui, r: Rect) {
+        ui.painter().hline(r.left() + 6.0..=r.right() - 6.0, r.top(), Stroke::new(1.0, self.theme().line));
+        let size = vec2(52.0, r.height() - 1.0);
+        let trash = Rect::from_min_size(pos2(r.right() - 4.0 - size.x, r.top() + 1.0), size);
+        let frame = trash.translate(vec2(-size.x, 0.0));
+        if self.tool(ui, frame, Id::unique("history-all"), Icon::Frame, !self.doc.history.is_empty()) {
+            self.check_all_deleted();
+            ui.ctx().request_repaint();
+        }
+        if self.tool(ui, trash, Id::unique("history-erase"), Icon::Trash, !self.checked.is_empty()) {
+            let ctx = ui.ctx().clone();
+            self.erase_checked(&ctx);
+            ctx.request_repaint();
         }
     }
 

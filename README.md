@@ -30,8 +30,11 @@ Tap an arrow to fold, double-tap a name to rename, and use the checkbox to dim a
 Settings has four interface brightnesses and two languages, English and Russian. Info has Export and Import:
 all tasks and settings as one JSON file, for a backup or another phone. Import replaces what is in the app.
 
-Not made yet: the canvas behind the navigator, the History panel (deleted items) and item
-preferences. These and further plans are in [Roadmap.md](Roadmap.md).
+History lists the deleted tasks, also those of deleted groups, with the latest on top. Tap one to put it back
+in its group and status, with Undo. The bin deletes the checked ones for good, without asking, and the frame
+checks or unchecks all.
+
+Not made yet: the canvas behind the navigator and item preferences. These and further plans are in [Roadmap.md](Roadmap.md).
 
 ## Build
 

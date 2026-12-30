@@ -16,7 +16,7 @@ macro_rules! icons {
 }
 icons! {
     Play "player-play", Record "circle", Stop "square", Folder "folder", FolderOpen "folder-open",
-    Plus "plus", Trash "trash", Properties "adjustment-layer", History "clock", Info "info-circle", Settings "adjustments-horizontal",
+    Plus "plus", Trash "trash", Frame "frame-corners", Properties "adjustment-layer", History "clock", Info "info-circle", Settings "adjustments-horizontal",
 }
 
 #[derive(Default)]

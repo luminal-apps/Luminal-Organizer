@@ -107,11 +107,35 @@ pub enum Removed {
     Group { index: usize, group: Box<Group> },
 }
 
+/// A deleted task in the history, with where it was.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Deleted {
+    pub task: Task,
+    pub group: u64,
+    /// To make the group again if it was deleted too.
+    pub group_name: String,
+    pub status: Status,
+}
+
+/// A task put back from the history, with what is needed to undo that.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Restored {
+    pub task: u64,
+    /// Its place in the history.
+    index: usize,
+    status: Status,
+    /// The group was gone, and made again for the task.
+    made_group: Option<u64>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Document {
     pub version: u32,
     next_id: u64,
     pub groups: Vec<Group>,
+    /// Deleted tasks, the latest last.
+    #[serde(default)]
+    pub history: Vec<Deleted>,
     #[serde(default)]
     pub settings: Settings,
 }
@@ -119,7 +143,8 @@ pub struct Document {
 impl Document {
     /// The document of a first launch.
     pub fn sample(lang: Lang) -> Self {
-        let mut doc = Document { version: VERSION, next_id: 1, groups: Vec::new(), settings: Settings::default() };
+        let mut doc =
+            Document { version: VERSION, next_id: 1, groups: Vec::new(), history: Vec::new(), settings: Settings::default() };
         doc.add_group(Msg::GroupWork.text(lang));
         let life = doc.add_group(Msg::GroupLife.text(lang));
         doc.add_group(Msg::GroupHobby.text(lang));
@@ -147,7 +172,8 @@ impl Document {
     /// Makes ids handed out from now on differ from every stored one, whatever the file said.
     pub(crate) fn repair_ids(&mut self) {
         let tasks = self.groups.iter().flat_map(|g| Status::ALL.iter().flat_map(|s| g.list(*s).tasks.iter().map(|t| t.id)));
-        let max = tasks.chain(self.groups.iter().map(|g| g.id)).max().unwrap_or(0);
+        let deleted = self.history.iter().flat_map(|d| [d.task.id, d.group]);
+        let max = tasks.chain(self.groups.iter().map(|g| g.id)).chain(deleted).max().unwrap_or(0);
         self.next_id = self.next_id.max(max.saturating_add(1));
     }
 
@@ -188,6 +214,11 @@ impl Document {
 
     pub fn add_group(&mut self, name: &str) -> u64 {
         let id = self.new_id();
+        self.push_group(id, name);
+        id
+    }
+
+    fn push_group(&mut self, id: u64, name: &str) {
         let open = || List { open: true, ..List::default() };
         self.groups.push(Group {
             id,
@@ -198,7 +229,6 @@ impl Document {
             ideas: open(),
             backlog: open(),
         });
-        id
     }
 
     /// Adds a task at the end of a list and unfolds the way to it.
@@ -296,37 +326,87 @@ impl Document {
         }
     }
 
-    /// Deletes a group or task. Statuses cannot be deleted.
+    /// Deletes a group or task, and keeps the tasks in the history. Statuses cannot be deleted.
     pub fn remove(&mut self, item: Item) -> Option<Removed> {
         match item {
             Item::Task(id) => {
                 let (group, status, index) = self.locate(id)?;
-                let task = self.group_mut(group)?.list_mut(status).tasks.remove(index);
+                let g = self.group_mut(group)?;
+                let task = g.list_mut(status).tasks.remove(index);
+                let group_name = g.name.clone();
+                self.history.push(Deleted { task: task.clone(), group, group_name, status });
                 Some(Removed::Task { group, status, index, task })
             }
             Item::Group(id) => {
                 let index = self.groups.iter().position(|g| g.id == id)?;
-                Some(Removed::Group { index, group: Box::new(self.groups.remove(index)) })
+                let group = self.groups.remove(index);
+                // Backwards, so that the history, read from its end, lists them in their order.
+                for status in Status::ALL.into_iter().rev() {
+                    self.history.extend(group.list(status).tasks.iter().rev().map(|task| Deleted {
+                        task: task.clone(),
+                        group: id,
+                        group_name: group.name.clone(),
+                        status,
+                    }));
+                }
+                Some(Removed::Group { index, group: Box::new(group) })
             }
             Item::List(..) => None,
         }
     }
 
-    /// Puts back what `remove` took. `None` when the task's group is gone too.
+    /// Puts back what `remove` took, right after it. `None` when the task's group is gone too.
     pub fn restore(&mut self, removed: Removed) -> Option<Item> {
         match removed {
             Removed::Task { group, status, index, task } => {
                 let id = task.id;
                 let tasks = &mut self.group_mut(group)?.list_mut(status).tasks;
                 tasks.insert(index.min(tasks.len()), task);
+                self.history.retain(|d| d.task.id != id);
                 Some(Item::Task(id))
             }
             Removed::Group { index, group } => {
                 let id = group.id;
                 self.groups.insert(index.min(self.groups.len()), *group);
+                let Document { groups, history, .. } = self;
+                if let Some(g) = groups.iter().find(|g| g.id == id) {
+                    history.retain(|d| !Status::ALL.iter().any(|s| g.list(*s).tasks.iter().any(|t| t.id == d.task.id)));
+                }
                 Some(Item::Group(id))
             }
         }
+    }
+
+    /// Moves a task from the history back to its group and status, and unfolds the way to it.
+    /// A group that is gone is made again, so that its other tasks can follow.
+    pub fn restore_deleted(&mut self, task: u64) -> Option<Restored> {
+        let index = self.history.iter().position(|d| d.task.id == task)?;
+        let Deleted { task, group, group_name, status } = self.history.remove(index);
+        let made_group = self.group(group).is_none().then_some(group);
+        if made_group.is_some() {
+            self.push_group(group, &group_name);
+        }
+        let restored = Restored { task: task.id, index, status, made_group };
+        self.push(group, status, task);
+        Some(restored)
+    }
+
+    /// Puts a restored task back in its place in the history, and removes the group made for it
+    /// unless that has other tasks by now. False when the task is gone.
+    pub fn undo_restore(&mut self, restored: Restored) -> bool {
+        let Restored { task, index, status, made_group } = restored;
+        let Some((group, from, at)) = self.locate(task) else { return false };
+        let Some(g) = self.group_mut(group) else { return false };
+        let task = g.list_mut(from).tasks.remove(at);
+        let deleted = Deleted { task, group, group_name: g.name.clone(), status };
+        self.history.insert(index.min(self.history.len()), deleted);
+        self.groups.retain(|g| made_group != Some(g.id) || g.task_count() > 0);
+        true
+    }
+
+    /// Removes tasks from the history for good.
+    pub fn erase_deleted(&mut self, erase: impl Fn(u64) -> bool) {
+        self.history.retain(|d| !erase(d.task.id));
     }
 }
 
@@ -374,9 +454,77 @@ mod tests {
         let (mut d, g, t) = doc();
         let gone = d.remove(Item::Task(t)).unwrap();
         d.remove(Item::Group(g));
+        assert_eq!(d.history.len(), 1);
         let before = d.clone();
         assert_eq!(d.restore(gone), None);
         assert_eq!(d, before);
+    }
+
+    #[test]
+    fn a_deleted_task_returns_from_the_history_to_its_status() {
+        let (mut d, g, t) = doc();
+        d.toggle_dimmed(Item::Task(t));
+        d.remove(Item::Task(t));
+        d.set_all_open(false);
+        assert_eq!(d.history.len(), 1);
+        assert_eq!(d.restore_deleted(t).map(|r| r.task), Some(t));
+        assert_eq!(d.locate(t), Some((g, Status::Backlog, 0)));
+        assert!(d.task(t).unwrap().dimmed);
+        assert!(d.group(g).unwrap().open && d.group(g).unwrap().backlog.open);
+        assert!(d.history.is_empty());
+        assert_eq!(d.restore_deleted(t), None);
+    }
+
+    #[test]
+    fn tasks_of_a_deleted_group_return_to_one_new_group() {
+        let (mut d, g, t) = doc();
+        let second = d.add_task(g, Status::Active, "Second").unwrap();
+        let name = d.group(g).unwrap().name.clone();
+        d.remove(Item::Group(g));
+        assert_eq!(d.history.iter().rev().map(|x| x.task.id).collect::<Vec<_>>(), [second, t]);
+        let groups = d.groups.len();
+        d.restore_deleted(t);
+        d.restore_deleted(second);
+        assert_eq!(d.groups.len(), groups + 1);
+        assert_eq!(d.group(g).unwrap().name, name);
+        assert_eq!(d.locate(t).map(|l| (l.0, l.1)), Some((g, Status::Backlog)));
+        assert_eq!(d.locate(second).map(|l| (l.0, l.1)), Some((g, Status::Active)));
+    }
+
+    #[test]
+    fn undoing_a_restore_puts_the_task_back_in_its_place_in_the_history() {
+        let (mut d, g, t) = doc();
+        let second = d.add_task(g, Status::Active, "Second").unwrap();
+        d.remove(Item::Task(t));
+        d.remove(Item::Task(second));
+        let before = d.clone();
+        let restored = d.restore_deleted(t).unwrap();
+        assert!(d.undo_restore(restored));
+        assert_eq!(d.history, before.history);
+        assert!(!d.exists(Item::Task(t)));
+        assert!(d.exists(Item::Group(g)));
+        assert!(!d.undo_restore(restored));
+
+        // The group is gone too: undo takes away the one made again, but not with other tasks in it.
+        d.remove(Item::Group(g));
+        let before = d.clone();
+        let restored = d.restore_deleted(t).unwrap();
+        assert!(d.undo_restore(restored));
+        assert_eq!(d, before);
+        let restored = d.restore_deleted(t).unwrap();
+        d.restore_deleted(second);
+        assert!(d.undo_restore(restored));
+        assert!(d.exists(Item::Task(second)));
+    }
+
+    #[test]
+    fn erasing_takes_only_the_given_tasks_out_of_the_history() {
+        let (mut d, g, t) = doc();
+        let second = d.add_task(g, Status::Ideas, "Second").unwrap();
+        d.remove(Item::Task(t));
+        d.remove(Item::Task(second));
+        d.erase_deleted(|id| id == t);
+        assert_eq!(d.history.iter().map(|x| x.task.id).collect::<Vec<_>>(), [second]);
     }
 
     #[test]

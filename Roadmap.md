@@ -11,9 +11,6 @@ are not agreed on.
   - *Suggested:* a rectangle shows the task's title, in a colour for its group.
 - **Item preferences** (the half-filled circle, "adjustment layer"): a window with the settings of the selected item.
   - **Date and time of a task** are set here.
-- **History tab** (the clock): deleted items, like a trash bin. Until then, only Undo brings something back.
-  - *Suggested:* items stay until removed by hand, with an "Empty" button that asks first.
-  - *Suggested:* a restored task returns to its group and status, together with the group if that was deleted too.
 - **Info tab**: has Export and Import; what else goes there is not decided.
 
 ## New features
@@ -24,7 +21,7 @@ are not agreed on.
   - Open question: where to put it. An "fx" button would fit the style, but is too much for a single entry.
     *Suggested:* the "…" menu of the Actions panel until there are more functions, then an "fx" button.
 - **Inactive tasks move to Ideas**: an active task that has not been selected for a set time moves from Active to Ideas
-  by itself.
+  by itself. Should show "*" before the name as a warning that it should be "bumped"
   - Open questions: how long, whether it can be turned off, and whether tasks with a date are left alone.
 - **Reordering tasks**: long press a task, then drag and drop it to its new place.
   - Open question: whether dragging can also move it to another status of its group.
