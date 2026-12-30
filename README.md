@@ -17,7 +17,8 @@ bottom work on the selected row:
 Tap an arrow to fold, double-tap a name to rename, and use the checkbox to dim a row and all in it.
 Settings has four interface brightnesses and two languages, English and Russian.
 
-Not made yet: the canvas behind the navigator, the Info panel and item preferences.
+Not made yet: the canvas behind the navigator, the History panel (deleted items), the Info
+panel and item preferences.
 
 ## Build
 

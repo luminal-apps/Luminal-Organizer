@@ -7,6 +7,7 @@ use std::{path::Path, sync::Arc, time::Duration};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tab {
     Actions,
+    History,
     Info,
     Settings,
 }

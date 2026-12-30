@@ -28,6 +28,7 @@ macro_rules! messages {
 messages! {
     Navigator: "Navigator", "Навигатор";
     Actions: "Actions", "Операции";
+    History: "History", "История";
     Info: "Info", "Инфо";
     Settings: "Settings", "Настройки";
     Active: "Active", "Активные";
@@ -40,6 +41,7 @@ messages! {
     SampleCafe: "Go to mental cafe", "Сходить в ментальное кафе";
     SampleDinner: "Dinner", "Ужин";
     CanvasSoon: "Canvas preview: coming later", "Холст: появится позже";
+    HistorySoon: "Deleted items: coming later", "Удалённые элементы появятся позже";
     InfoSoon: "Nothing here yet", "Здесь пока пусто";
     PropertiesSoon: "Item preferences: coming later", "Параметры элемента появятся позже";
     Theme: "Color theme", "Цветовая тема";

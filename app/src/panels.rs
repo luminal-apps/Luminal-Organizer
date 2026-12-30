@@ -11,6 +11,8 @@ use organizer_core::{Item, Lang, Msg, Status};
 
 const ROW: f32 = 44.0;
 const TAB: f32 = 38.0;
+/// The title row of a dialog.
+const TITLE: f32 = 40.0;
 const STRIP: f32 = 50.0;
 const BAR: f32 = 50.0;
 
@@ -52,6 +54,7 @@ impl App {
         let (tabs, body) = split_top(panel, TAB);
         let title = match self.tab {
             Tab::Actions => Msg::Actions,
+            Tab::History => Msg::History,
             Tab::Info => Msg::Info,
             Tab::Settings => Msg::Settings,
         };
@@ -63,6 +66,7 @@ impl App {
                 self.tree(ui, list);
                 self.toolbar(ui, bar);
             }
+            Tab::History => self.empty(ui, body, Msg::HistorySoon),
             Tab::Info => self.empty(ui, body, Msg::InfoSoon),
             Tab::Settings => self.settings(ui, body),
         }
@@ -150,7 +154,9 @@ impl App {
         ui.painter().vline(r.left(), r.y_range(), Stroke::new(1.0, th.line));
         ui.painter().hline(r.x_range(), r.top(), Stroke::new(1.0, th.line));
         let mut y = r.top() + 8.0;
-        for (tab, icon) in [(Tab::Actions, Icon::Play), (Tab::Info, Icon::Info), (Tab::Settings, Icon::Settings)] {
+        for (tab, icon) in
+            [(Tab::Actions, Icon::Play), (Tab::History, Icon::History), (Tab::Info, Icon::Info), (Tab::Settings, Icon::Settings)]
+        {
             for i in 0..8 {
                 let x = r.center().x - 12.25 + i as f32 * 3.5;
                 ui.painter().vline(x, y..=y + 6.0, Stroke::new(1.0, th.edge));
@@ -427,7 +433,7 @@ impl App {
         }
     }
 
-    /// A dialog that looks like a panel: its title is a tab. `MainActivity.askText` draws the same in Java.
+    /// A dialog in the panel colour. `MainActivity.askText` draws the same in Java.
     /// Returns what the body returned, then whether Cancel or the main button was tapped.
     fn dialog<R>(&self, ui: &Ui, id: &str, title: &str, main: &str, body: impl FnOnce(&mut Ui) -> R) -> (R, bool, bool) {
         let th = self.theme();
@@ -435,8 +441,8 @@ impl App {
         let modal = egui::Modal::new(Id::unique(id)).frame(frame).show(ui.ctx(), |ui| {
             ui.set_width(300.0);
             ui.spacing_mut().item_spacing = Vec2::ZERO;
-            let (bar, _) = ui.allocate_exact_size(vec2(300.0, TAB), Sense::hover());
-            self.tab_bar(ui, bar, title);
+            let (bar, _) = ui.allocate_exact_size(vec2(300.0, TITLE), Sense::hover());
+            label(ui, bar.left_center() + vec2(16.0, 5.0), title, FontId::new(16.0, medium()), th.text, 268.0, 1);
             let result = egui::Frame::NONE.inner_margin(16.0).show(ui, body).inner;
             let (row, _) = ui.allocate_exact_size(vec2(300.0, 54.0), Sense::hover());
             let size = vec2(104.0, 40.0);
@@ -469,7 +475,7 @@ impl App {
             let color = self.theme().text;
             let title = self.t(Msg::DeleteGroup);
             let ((), cancel, delete) = self.dialog(ui, "confirm", title, self.t(Msg::Delete), |ui| {
-                for (s, font) in [(name, FontId::new(16.0, medium())), (question, font(15.0))] {
+                for (s, font) in [(name, FontId::new(15.0, medium())), (question, font(15.0))] {
                     let g = text(ui, s, font, color, 268.0, 3);
                     let (r, _) = ui.allocate_exact_size(vec2(268.0, g.size().y + 6.0), Sense::hover());
                     ui.painter().galley(r.min, g, color);

@@ -113,27 +113,21 @@ public final class MainActivity extends NativeActivity {
      * Called from Rust: a text box drawn like the app's own dialogs (`App::dialog`) around a native
      * text field, so every keyboard and language works.
      *
-     * @param colors panel, sunken, line, edge, pressed, text, main button
+     * @param colors panel, sunken, edge, pressed, text, main button
      */
     void askText(String title, String initial, String ok, String cancel, int[] colors) {
         runOnUiThread(() -> {
             if (isFinishing() || (dialog != null && dialog.isShowing())) {
                 return;
             }
-            int panel = colors[0], sunken = colors[1], line = colors[2], edge = colors[3];
-            int pressed = colors[4], ink = colors[5], main = colors[6];
+            int panel = colors[0], sunken = colors[1], edge = colors[2];
+            int pressed = colors[3], ink = colors[4], main = colors[5];
             Typeface regular = Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf");
             Typeface medium = Typeface.createFromAsset(getAssets(), "Inter-Medium.ttf");
 
-            TextView tab = label(title, 15, medium, ink);
-            tab.setPadding(dp(12), 0, dp(12), 0);
-            tab.setBackgroundColor(panel);
-            View tabEnd = new View(this);
-            tabEnd.setBackgroundColor(line);
-            LinearLayout strip = new LinearLayout(this);
-            strip.setBackgroundColor(sunken);
-            strip.addView(tab, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(38)));
-            strip.addView(tabEnd, new LinearLayout.LayoutParams(dp(1), dp(38)));
+            TextView heading = label(title, 16, medium, ink);
+            heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            heading.setPadding(dp(15), dp(10), dp(15), 0);
 
             EditText edit = new EditText(new ContextThemeWrapper(this, R.style.Dialog));
             edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
@@ -166,11 +160,10 @@ public final class MainActivity extends NativeActivity {
             LinearLayout content = new LinearLayout(this);
             content.setOrientation(LinearLayout.VERTICAL);
             content.setBackground(box(panel, edge));
-            content.setClipToOutline(true);
             content.setPadding(dp(1), dp(1), dp(1), dp(1));
-            content.addView(strip);
+            content.addView(heading, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
             LinearLayout.LayoutParams field = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
-            field.setMargins(dp(15), dp(16), dp(15), dp(16));
+            field.setMargins(dp(15), dp(12), dp(15), dp(16));
             content.addView(edit, field);
             LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40));
             row.setMargins(dp(15), 0, dp(15), dp(14));

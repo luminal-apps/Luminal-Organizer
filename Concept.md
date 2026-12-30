@@ -51,6 +51,14 @@ Read as "not implemented yet": the button shows a placeholder for now.
 
 > No
 
+**Dialogs** (after trying version 0.1.1)
+
+> In the modal windows, remove the fake tab style. It shold be of solid color
+
+**History tab**
+
+> Also, add a vertical tab button "history" (the history panel logo from photocraft). It will contain deleted items, like trash bin. But for now it's a placeholder
+
 **Workflow**
 
 > I also want to add: you can do commits and branches. And for testing we should use an emulator

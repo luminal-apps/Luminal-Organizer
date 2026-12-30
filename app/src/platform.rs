@@ -86,7 +86,7 @@ mod sys {
                 args.push(env.new_string(s)?);
             }
             // In the order `MainActivity.askText` reads them.
-            let colors = [theme.panel, theme.sunken, theme.line, theme.edge, theme.pressed, theme.text, BUTTON]
+            let colors = [theme.panel, theme.sunken, theme.edge, theme.pressed, theme.text, BUTTON]
                 .map(|c| jint::from_be_bytes([0xff, c.r(), c.g(), c.b()]));
             let array = env.new_int_array(colors.len() as jint)?;
             env.set_int_array_region(&array, 0, &colors)?;
