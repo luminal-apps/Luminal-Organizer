@@ -1,8 +1,31 @@
-//! Repairs what egui is told about touches, so that a swipe never counts as a tap.
+//! Repairs what egui is told about touches, so that a swipe never counts as a tap, and finds double taps.
 //!
 //! Android cancels a touch when a system gesture, such as Back from the screen's edge, takes it over.
 //! egui-winit then sends `PointerGone` but no release, so egui goes on believing the finger is down.
 use eframe::egui::{Event, PointerButton, Pos2, TouchPhase, vec2};
+use organizer_core::Item;
+
+/// Finds double taps on rows. egui counts quick taps as 1, 2, 3, 3, 3…, so with its `double_clicked`
+/// a second double tap right after the first does nothing. Here each pair counts.
+#[derive(Default)]
+pub struct DoubleTap {
+    /// The tap that the next one can make a double tap with.
+    first: Option<(Item, f64)>,
+}
+
+impl DoubleTap {
+    /// Takes a tap on a row; returns whether it completes a double tap.
+    pub fn tap(&mut self, item: Item, time: f64, max_delay: f64) -> bool {
+        let double = self.first.is_some_and(|(i, t)| i == item && time - t < max_delay);
+        self.first = (!double).then_some((item, time));
+        double
+    }
+
+    /// Forgets the last tap, so that the next one starts anew.
+    pub fn reset(&mut self) {
+        self.first = None;
+    }
+}
 
 /// Ends each cancelled touch with a release that egui does not count as a tap, and tells egui where
 /// each lifted finger ended up. `last` is where the pointer was before these events.
@@ -84,6 +107,20 @@ mod tests {
         let at = pos2(200.0, 300.0);
         assert!(!frame(&ctx, 1.0, press(at)));
         assert!(frame(&ctx, 1.1, vec![touch(TouchPhase::End, at), button(at, false), Event::PointerGone]));
+    }
+
+    #[test]
+    fn double_taps_right_after_each_other_all_count() {
+        let mut taps = DoubleTap::default();
+        let mut tap = |item, time| taps.tap(item, time, 0.3);
+        let (a, b) = (Item::Group(1), Item::Group(2));
+        let quick: Vec<bool> = (0..6).map(|i| tap(a, f64::from(i) * 0.15)).collect();
+        assert_eq!(quick, [false, true, false, true, false, true]);
+        // Too slow, or on two rows.
+        assert!(!tap(a, 2.0));
+        assert!(!tap(a, 2.5));
+        assert!(!tap(b, 2.6));
+        assert!(tap(b, 2.7));
     }
 
     #[test]

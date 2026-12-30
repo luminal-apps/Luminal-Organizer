@@ -1,5 +1,5 @@
 //! The app's state, and everything that changes the tasks.
-use crate::{icons::Icons, platform, theme};
+use crate::{icons::Icons, platform, theme, touch::DoubleTap};
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily, Rect, pos2};
 use organizer_core::{
     Document, Item, Lang, Moved, Msg, Removed, Restored, Status, ThemeId,
@@ -62,6 +62,7 @@ pub struct App {
     pub icons: Icons,
     pub tab: Tab,
     pub selected: Option<Item>,
+    pub double_tap: DoubleTap,
     /// The checked rows of the History panel, by task.
     pub checked: HashSet<u64>,
     pub zoom: f32,
@@ -98,6 +99,7 @@ impl App {
             icons: Icons::default(),
             tab: Tab::Actions,
             selected: None,
+            double_tap: DoubleTap::default(),
             checked: HashSet::new(),
             zoom: 0.68,
             asked: None,

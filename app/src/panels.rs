@@ -313,9 +313,12 @@ impl App {
         label(ui, pos2(x, mid), &name, font(size), color, right - x, lines);
 
         if row.clicked() {
-            let on_arrow = row.interact_pointer_pos().is_some_and(|p| p.x < left + 20.0);
-            let double = row.double_clicked();
-            if open.is_none() || !on_arrow {
+            let on_arrow = open.is_some() && row.interact_pointer_pos().is_some_and(|p| p.x < left + 20.0);
+            let (time, max_delay) = (ui.input(|i| i.time), ui.ctx().options(|o| o.input_options.max_double_click_delay));
+            let double = !on_arrow && self.double_tap.tap(item, time, max_delay);
+            if on_arrow {
+                self.double_tap.reset();
+            } else {
                 self.selected = Some(item);
             }
             // The arrow folds on every tap, the rest of the row on a double tap.
