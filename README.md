@@ -20,10 +20,10 @@ bottom work on the selected row:
 
 | Button | Does |
 |---|---|
-| Stop, record, play | Move the task to Backlog, Ideas or Active |
+| Stop, record, play | Move the task, or all tasks of the selected status, to Backlog, Ideas or Active |
 | Folder | New group |
 | Plus | New task in the selected status |
-| Bin | Delete a task or group, with Undo |
+| Bin | Delete a task, a group, or all tasks of a status, with Undo |
 | Half-filled circle | Item preferences (not made yet) |
 
 Tap an arrow to fold, double-tap a name to rename, and use the checkbox to dim a row and all in it.

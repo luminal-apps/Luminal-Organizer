@@ -103,8 +103,31 @@ impl std::hash::Hash for Status {
 /// Something deleted, with what is needed to put it back.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Removed {
-    Task { group: u64, status: Status, index: usize, task: Task },
-    Group { index: usize, group: Box<Group> },
+    Task {
+        group: u64,
+        status: Status,
+        index: usize,
+        task: Task,
+    },
+    Group {
+        index: usize,
+        group: Box<Group>,
+    },
+    /// All tasks of a status.
+    Tasks {
+        group: u64,
+        status: Status,
+        tasks: Vec<Task>,
+    },
+}
+
+/// All tasks of a status moved to another one, with what is needed to undo that.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Moved {
+    pub tasks: Vec<u64>,
+    group: u64,
+    from: Status,
+    to: Status,
 }
 
 /// A deleted task in the history, with where it was.
@@ -161,6 +184,15 @@ impl Document {
 
     pub fn task_count(&self) -> usize {
         self.groups.iter().map(Group::task_count).sum()
+    }
+
+    /// How many tasks a row stands for.
+    pub fn count(&self, item: Item) -> usize {
+        match item {
+            Item::Group(g) => self.group(g).map_or(0, Group::task_count),
+            Item::List(g, s) => self.group(g).map_or(0, |g| g.list(s).tasks.len()),
+            Item::Task(t) => usize::from(self.locate(t).is_some()),
+        }
     }
 
     fn new_id(&mut self) -> u64 {
@@ -260,6 +292,30 @@ impl Document {
         true
     }
 
+    /// Moves all tasks of a status to the end of another one. `None` when there is nothing to move.
+    pub fn move_all(&mut self, group: u64, from: Status, to: Status) -> Option<Moved> {
+        if from == to {
+            return None;
+        }
+        let tasks: Vec<u64> = self.group(group)?.list(from).tasks.iter().map(|t| t.id).collect();
+        for &task in &tasks {
+            self.move_task(task, to);
+        }
+        (!tasks.is_empty()).then_some(Moved { tasks, group, from, to })
+    }
+
+    /// Moves those tasks back that are still where `move_all` put them. False when none are.
+    pub fn undo_move(&mut self, moved: &Moved) -> bool {
+        let Some(g) = self.group_mut(moved.group) else { return false };
+        let back: Vec<Task> = g.list_mut(moved.to).tasks.extract_if(.., |t| moved.tasks.contains(&t.id)).collect();
+        let found = !back.is_empty();
+        let list = g.list_mut(moved.from);
+        list.open |= found;
+        // The status was empty after the move, so what it has now is newer.
+        list.tasks.splice(0..0, back);
+        found
+    }
+
     /// The name of a group or task; statuses have fixed, translated names.
     pub fn name(&self, item: Item) -> Option<&str> {
         match item {
@@ -326,7 +382,8 @@ impl Document {
         }
     }
 
-    /// Deletes a group or task, and keeps the tasks in the history. Statuses cannot be deleted.
+    /// Deletes a group, a task, or all tasks of a status, and keeps the tasks in the history.
+    /// The statuses themselves stay. `None` when there is nothing to delete.
     pub fn remove(&mut self, item: Item) -> Option<Removed> {
         match item {
             Item::Task(id) => {
@@ -351,7 +408,22 @@ impl Document {
                 }
                 Some(Removed::Group { index, group: Box::new(group) })
             }
-            Item::List(..) => None,
+            Item::List(group, status) => {
+                let g = self.group_mut(group)?;
+                let tasks = std::mem::take(&mut g.list_mut(status).tasks);
+                if tasks.is_empty() {
+                    return None;
+                }
+                let group_name = g.name.clone();
+                // Backwards, as for a group.
+                self.history.extend(tasks.iter().rev().map(|task| Deleted {
+                    task: task.clone(),
+                    group,
+                    group_name: group_name.clone(),
+                    status,
+                }));
+                Some(Removed::Tasks { group, status, tasks })
+            }
         }
     }
 
@@ -364,6 +436,14 @@ impl Document {
                 tasks.insert(index.min(tasks.len()), task);
                 self.history.retain(|d| d.task.id != id);
                 Some(Item::Task(id))
+            }
+            Removed::Tasks { group, status, tasks } => {
+                let list = self.group_mut(group)?.list_mut(status);
+                let ids: Vec<u64> = tasks.iter().map(|t| t.id).collect();
+                // The status was left empty, so what it has now is newer.
+                list.tasks.splice(0..0, tasks);
+                self.history.retain(|d| !ids.contains(&d.task.id));
+                Some(Item::List(group, status))
             }
             Removed::Group { index, group } => {
                 let id = group.id;
@@ -528,8 +608,41 @@ mod tests {
     }
 
     #[test]
-    fn statuses_cannot_be_deleted() {
-        let (mut d, g, _) = doc();
+    fn deleting_a_status_takes_its_tasks_and_undo_brings_them_back() {
+        let (mut d, g, t) = doc();
         assert_eq!(d.remove(Item::List(g, Status::Ideas)), None);
+        let second = d.add_task(g, Status::Backlog, "Second").unwrap();
+        let other = d.add_task(g, Status::Active, "Other").unwrap();
+        let before = d.clone();
+        let gone = d.remove(Item::List(g, Status::Backlog)).unwrap();
+        assert!(d.exists(Item::List(g, Status::Backlog)) && d.exists(Item::Task(other)));
+        assert!(d.group(g).unwrap().backlog.tasks.is_empty());
+        assert_eq!(d.history.iter().rev().map(|x| x.task.id).collect::<Vec<_>>(), [t, second]);
+        assert_eq!(d.restore(gone), Some(Item::List(g, Status::Backlog)));
+        assert_eq!(d, before);
+    }
+
+    #[test]
+    fn moving_a_status_moves_all_its_tasks_and_undo_only_those() {
+        let (mut d, g, t) = doc();
+        let second = d.add_task(g, Status::Backlog, "Second").unwrap();
+        let own = d.add_task(g, Status::Active, "Own").unwrap();
+        let before = d.clone();
+        let ids = |d: &Document, s| d.group(g).unwrap().list(s).tasks.iter().map(|t| t.id).collect::<Vec<_>>();
+        assert_eq!(d.move_all(g, Status::Backlog, Status::Backlog), None);
+        assert_eq!(d.move_all(g, Status::Ideas, Status::Active), None);
+        let moved = d.move_all(g, Status::Backlog, Status::Active).unwrap();
+        assert_eq!(ids(&d, Status::Active), [own, t, second]);
+        assert!(ids(&d, Status::Backlog).is_empty());
+        assert!(d.undo_move(&moved));
+        assert_eq!(d, before);
+
+        // A task moved on by hand stays there.
+        let moved = d.move_all(g, Status::Backlog, Status::Active).unwrap();
+        d.move_task(t, Status::Ideas);
+        assert!(d.undo_move(&moved));
+        assert_eq!(ids(&d, Status::Backlog), [second]);
+        assert_eq!(ids(&d, Status::Ideas), [t]);
+        assert!(!d.undo_move(&moved));
     }
 }

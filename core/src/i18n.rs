@@ -74,9 +74,10 @@ messages! {
     DeleteGroup: "Delete group", "Удаление группы";
     DeleteEmptyGroup: "Delete this group?", "Удалить эту группу?";
     DeleteFullGroup: "Delete this group and its tasks?", "Удалить группу вместе с задачами?";
-    SelectTask: "Select a task first", "Сначала выберите задачу";
+    SelectTask: "Select a task or status first", "Сначала выберите задачу или статус";
     SelectStatus: "Select a group or status first", "Сначала выберите группу или статус";
-    CannotDelete: "Statuses can't be deleted", "Статусы нельзя удалить";
+    StatusEmpty: "No tasks in this status", "В этом статусе нет задач";
+    Moved: "Moved", "Перемещено";
     SaveFailed: "Couldn't save your tasks", "Не удалось сохранить задачи";
     Recovered: "The task file was unreadable. A copy was kept.", "Файл задач не читается. Его копия сохранена.";
 }

@@ -2,7 +2,8 @@
 use crate::{icons::Icons, platform, theme};
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily, Rect, pos2};
 use organizer_core::{
-    Document, Item, Lang, Msg, Removed, Restored, Status, ThemeId,
+    Document, Item, Lang, Moved, Msg, Removed, Restored, Status, ThemeId,
+    i18n::task_count,
     store::{self, Store, Unusable},
 };
 use std::{collections::HashSet, path::Path, sync::Arc, time::Duration};
@@ -26,6 +27,7 @@ pub enum Ask {
 pub enum Undo {
     Delete(Removed),
     Restore(Restored),
+    Move(Moved),
 }
 
 pub struct Toast {
@@ -165,8 +167,17 @@ impl App {
     }
 
     pub fn say(&mut self, ctx: &egui::Context, msg: Msg, undo: Option<Undo>) {
+        self.say_text(ctx, self.t(msg).to_owned(), undo);
+    }
+
+    /// Says what happened to a number of tasks, with Undo.
+    fn say_count(&mut self, ctx: &egui::Context, msg: Msg, n: usize, undo: Undo) {
+        self.say_text(ctx, format!("{}: {}", self.t(msg), task_count(self.lang(), n)), Some(undo));
+    }
+
+    fn say_text(&mut self, ctx: &egui::Context, text: String, undo: Option<Undo>) {
         let seconds = if undo.is_some() { 6.0 } else { 3.0 };
-        self.toast = Some(Toast { text: self.t(msg).to_owned(), undo, until: ctx.input(|i| i.time) + seconds });
+        self.toast = Some(Toast { text, undo, until: ctx.input(|i| i.time) + seconds });
     }
 
     pub fn ask(&mut self, what: Ask) {
@@ -209,19 +220,37 @@ impl App {
     }
 
     pub fn move_selected(&mut self, ctx: &egui::Context, to: Status) {
-        if let Some(Item::Task(t)) = self.selected {
-            if self.doc.move_task(t, to) {
-                self.save();
+        match self.selected {
+            Some(Item::Task(t)) => {
+                if self.doc.move_task(t, to) {
+                    self.save();
+                }
             }
-        } else {
-            self.say(ctx, Msg::SelectTask, None);
+            // The status stays selected: following the tasks would mix them with those already there.
+            Some(item @ Item::List(group, from)) => {
+                if self.doc.count(item) == 0 {
+                    self.say(ctx, Msg::StatusEmpty, None);
+                } else if let Some(moved) = self.doc.move_all(group, from, to) {
+                    self.save();
+                    self.say_count(ctx, Msg::Moved, moved.tasks.len(), Undo::Move(moved));
+                }
+            }
+            _ => self.say(ctx, Msg::SelectTask, None),
         }
     }
 
     pub fn delete_selected(&mut self, ctx: &egui::Context) {
         match self.selected {
             None => self.say(ctx, Msg::SelectTask, None),
-            Some(Item::List(..)) => self.say(ctx, Msg::CannotDelete, None),
+            Some(item @ Item::List(..)) => {
+                let n = self.doc.count(item);
+                if let Some(removed) = self.doc.remove(item) {
+                    self.save();
+                    self.say_count(ctx, Msg::Deleted, n, Undo::Delete(removed));
+                } else {
+                    self.say(ctx, Msg::StatusEmpty, None);
+                }
+            }
             Some(item @ Item::Group(_)) => self.confirm_delete = Some(item),
             Some(item @ Item::Task(_)) => self.delete(ctx, item),
         }
@@ -248,6 +277,11 @@ impl App {
             }
             Some(Undo::Restore(restored)) => {
                 if self.doc.undo_restore(restored) {
+                    self.save();
+                }
+            }
+            Some(Undo::Move(moved)) => {
+                if self.doc.undo_move(&moved) {
                     self.save();
                 }
             }

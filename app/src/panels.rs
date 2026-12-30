@@ -341,8 +341,11 @@ impl App {
         let th = self.theme();
         ui.painter().hline(r.left() + 6.0..=r.right() - 6.0, r.top(), Stroke::new(1.0, th.line));
         let buttons = [Icon::Stop, Icon::Record, Icon::Play, Icon::Folder, Icon::Plus, Icon::Trash, Icon::Properties];
-        let task_status = match self.selected {
+        // Where the tasks are that the selected row stands for, if it has any.
+        let filled = self.selected.is_some_and(|s| self.doc.count(s) > 0);
+        let from = match self.selected {
             Some(Item::Task(t)) => self.doc.locate(t).map(|l| l.1),
+            Some(Item::List(_, s)) if filled => Some(s),
             _ => None,
         };
         let w = (r.width() - 8.0) / buttons.len() as f32;
@@ -356,9 +359,9 @@ impl App {
                 _ => None,
             };
             let live = match icon {
-                Icon::Stop | Icon::Record | Icon::Play => task_status.is_some() && task_status != target,
+                Icon::Stop | Icon::Record | Icon::Play => from.is_some() && from != target,
                 Icon::Plus => self.selected.is_some(),
-                Icon::Trash => !matches!(self.selected, None | Some(Item::List(..))),
+                Icon::Trash => filled || matches!(self.selected, Some(Item::Group(_))),
                 Icon::Properties => false,
                 _ => true,
             };

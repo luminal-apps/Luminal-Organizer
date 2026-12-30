@@ -4,4 +4,4 @@ pub mod model;
 pub mod store;
 
 pub use i18n::{Lang, Msg};
-pub use model::{Deleted, Document, Group, Item, Removed, Restored, Settings, Status, Task, ThemeId};
+pub use model::{Deleted, Document, Group, Item, Moved, Removed, Restored, Settings, Status, Task, ThemeId};
