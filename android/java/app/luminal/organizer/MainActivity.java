@@ -66,7 +66,12 @@ public final class MainActivity extends NativeActivity {
     /** Back leaves the app like Home does; the next launch continues where this one was. */
     @Override
     public void onBackPressed() {
-        moveTaskToBack(true);
+        leave();
+    }
+
+    /** Called from Rust, which gets the Back key first. */
+    void leave() {
+        runOnUiThread(() -> moveTaskToBack(true));
     }
 
     @Override

@@ -1,0 +1,43 @@
+# Luminal Organizer
+
+A task organizer for Android phones that looks like an image editor's panels, written in Rust.
+The idea and the decisions behind it are in [Concept.md](Concept.md).
+
+Tasks live in groups (Work, Life, Hobby and your own), each with three statuses. The buttons at the
+bottom work on the selected row:
+
+| Button | Does |
+|---|---|
+| Stop, record, play | Move the task to Backlog, Ideas or Active |
+| Folder | New group |
+| Plus | New task in the selected status |
+| Bin | Delete a task or group, with Undo |
+| Half-filled circle | Item preferences (not made yet) |
+
+Tap an arrow to fold, double-tap a name to rename, and use the checkbox to dim a row and all in it.
+Settings has four interface brightnesses and two languages, English and Russian.
+
+Not made yet: the canvas behind the navigator, the Info panel and item preferences.
+
+## Build
+
+Android 8 or newer, on 64-bit and 32-bit ARM and x86-64. You need Rust with the targets
+`aarch64-linux-android`, `armv7-linux-androideabi` and `x86_64-linux-android`, a JDK, `zip`, and the
+Android SDK (build-tools, platform 36) and NDK.
+
+```sh
+export ANDROID_HOME=… ANDROID_NDK_HOME=…
+scripts/build-apk.sh              # build/luminal-organizer.apk
+cargo test                        # task logic and storage
+cargo run -p luminal-app          # preview in a desktop window
+```
+
+The APK is signed with Android's debug key unless `KEYSTORE`, `KEYSTORE_PASS` and `KEY_ALIAS` are set.
+
+## Layout
+
+- `core/`: tasks, storage (one JSON file) and translations, without any UI.
+- `app/`: the interface, drawn with [egui](https://github.com/emilk/egui).
+- `android/`: the manifest, resources and a small Java activity for text entry and system bars.
+
+Third-party icons, fonts and colours are listed in [app/assets/ATTRIBUTION.md](app/assets/ATTRIBUTION.md).

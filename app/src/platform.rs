@@ -39,6 +39,7 @@ mod sys {
         false
     }
     pub fn set_light_bars(_light: bool) {}
+    pub fn leave() {}
 }
 
 #[cfg(target_os = "android")]
@@ -90,6 +91,14 @@ mod sys {
     pub fn set_light_bars(light: bool) {
         with_activity(|env, activity| {
             env.call_method(activity, "setLightBars", "(Z)V", &[JValue::Bool(light.into())])?;
+            Ok(())
+        });
+    }
+
+    /// Goes to the home screen and keeps running.
+    pub fn leave() {
+        with_activity(|env, activity| {
+            env.call_method(activity, "leave", "()V", &[])?;
             Ok(())
         });
     }

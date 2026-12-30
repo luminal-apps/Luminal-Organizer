@@ -184,6 +184,15 @@ impl App {
         }
     }
 
+    /// Closes what is open on top, or else leaves the app.
+    fn back(&mut self, ctx: &egui::Context) {
+        if egui::Popup::is_any_open(ctx) {
+            egui::Popup::close_all(ctx);
+        } else if self.confirm_delete.take().is_none() {
+            platform::leave();
+        }
+    }
+
     pub fn set_theme(&mut self, theme: ThemeId) {
         self.doc.settings.theme = theme;
         self.save();
@@ -200,6 +209,10 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         if let Some(text) = platform::take_text() {
             self.answer(text);
+        }
+        // Android's Back.
+        if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::BrowserBack)) {
+            self.back(&ctx);
         }
         if self.selected.is_some_and(|s| !self.doc.exists(s)) {
             self.selected = None;
