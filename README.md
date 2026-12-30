@@ -8,7 +8,7 @@ A task organizer for Android phones inspired by Adobe Photoshop UI. If you are u
 
 **Alpha stage:** the app is in early development. Some parts are still placeholders, and things may change.
 
-The icons and styles come from [PhotoCraft](https://github.com/storytold/photocraft), an open-source image editor, and its [craft-libs](https://github.com/storytold/craft-libs).
+The icons and styles come from [PhotoCraft](https://github.com/storytold/photocraft), an open-source reimplementation of Photoshop, and its [craft-libs](https://github.com/storytold/craft-libs).
 
 Tasks live in groups (Work, Life, Hobby and your own), each with three statuses. The buttons at the bottom work on the selected row:
 
