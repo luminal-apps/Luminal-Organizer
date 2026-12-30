@@ -117,8 +117,7 @@ mod tests {
         let store = Store::new(&dir.0);
         let mut d = store.load(Lang::Ru).unwrap().document;
         let g = d.groups[2].id;
-        let t = d.add_task(g, Status::Ideas, "Рисовать 🎨").unwrap();
-        d.toggle_dimmed(Item::Task(t));
+        d.add_task(g, Status::Ideas, "Рисовать 🎨").unwrap();
         let gone = d.add_task(g, Status::Active, "Gone").unwrap();
         d.remove(Item::Task(gone));
         store.save(&d).unwrap();
@@ -148,10 +147,10 @@ mod tests {
     }
 
     #[test]
-    fn a_file_from_when_statuses_could_be_folded_is_read() {
-        let text = r#"{"version":1,"next_id":3,"groups":[{"id":1,"name":"A","open":true,"ideas":{"open":false,"dimmed":true,"tasks":[{"id":2,"title":"x"}]}}]}"#;
+    fn a_file_from_when_statuses_could_be_folded_and_rows_dimmed_is_read() {
+        let text = r#"{"version":1,"next_id":3,"groups":[{"id":1,"name":"A","open":true,"dimmed":true,"ideas":{"open":false,"dimmed":true,"tasks":[{"id":2,"title":"x","dimmed":true}]}}]}"#;
         let d = parse(text.as_bytes()).unwrap();
-        assert!(d.groups[0].open && d.groups[0].ideas.dimmed);
+        assert!(d.groups[0].open);
         assert_eq!(d.task(2).unwrap().title, "x");
     }
 

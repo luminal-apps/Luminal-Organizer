@@ -18,15 +18,12 @@ impl Status {
 pub struct Task {
     pub id: u64,
     pub title: String,
-    #[serde(default)]
-    pub dimmed: bool,
 }
 
 /// The tasks of one group that share a status.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct List {
-    pub dimmed: bool,
     pub tasks: Vec<Task>,
 }
 
@@ -36,8 +33,6 @@ pub struct Group {
     pub name: String,
     #[serde(default)]
     pub open: bool,
-    #[serde(default)]
-    pub dimmed: bool,
     #[serde(default)]
     pub active: List,
     #[serde(default)]
@@ -254,7 +249,6 @@ impl Document {
             id,
             name: name.to_owned(),
             open: true,
-            dimmed: false,
             active: List::default(),
             ideas: List::default(),
             backlog: List::default(),
@@ -265,7 +259,7 @@ impl Document {
     pub fn add_task(&mut self, group: u64, status: Status, title: &str) -> Option<u64> {
         self.group(group)?;
         let id = self.new_id();
-        self.push(group, status, Task { id, title: title.to_owned(), dimmed: false });
+        self.push(group, status, Task { id, title: title.to_owned() });
         Some(id)
     }
 
@@ -332,21 +326,6 @@ impl Document {
                 }
             }
             Item::List(..) => {}
-        }
-    }
-
-    fn dimmed_mut(&mut self, item: Item) -> Option<&mut bool> {
-        match item {
-            Item::Group(g) => self.group_mut(g).map(|g| &mut g.dimmed),
-            Item::List(g, s) => self.group_mut(g).map(|g| &mut g.list_mut(s).dimmed),
-            Item::Task(t) => self.task_mut(t).map(|t| &mut t.dimmed),
-        }
-    }
-
-    /// Dims or undims one row. Rows inside keep their own mark.
-    pub fn toggle_dimmed(&mut self, item: Item) {
-        if let Some(d) = self.dimmed_mut(item) {
-            *d = !*d;
         }
     }
 
@@ -483,13 +462,12 @@ mod tests {
     }
 
     #[test]
-    fn moving_keeps_the_task_and_its_mark_and_unfolds_the_group() {
+    fn moving_keeps_the_task_and_unfolds_the_group() {
         let (mut d, g, t) = doc();
-        d.toggle_dimmed(Item::Task(t));
         d.set_all_open(false);
         assert!(d.move_task(t, Status::Active));
         assert_eq!(d.locate(t).map(|l| (l.0, l.1)), Some((g, Status::Active)));
-        assert!(d.task(t).unwrap().dimmed);
+        assert_eq!(d.task(t).unwrap().title, "Report");
         assert!(d.group(g).unwrap().open);
         assert!(d.group(g).unwrap().backlog.tasks.is_empty());
         assert!(!d.move_task(t, Status::Active));
@@ -524,13 +502,12 @@ mod tests {
     #[test]
     fn a_deleted_task_returns_from_the_history_to_its_status() {
         let (mut d, g, t) = doc();
-        d.toggle_dimmed(Item::Task(t));
         d.remove(Item::Task(t));
         d.set_all_open(false);
         assert_eq!(d.history.len(), 1);
         assert_eq!(d.restore_deleted(t).map(|r| r.task), Some(t));
         assert_eq!(d.locate(t), Some((g, Status::Backlog, 0)));
-        assert!(d.task(t).unwrap().dimmed);
+        assert_eq!(d.task(t).unwrap().title, "Report");
         assert!(d.group(g).unwrap().open);
         assert!(d.history.is_empty());
         assert_eq!(d.restore_deleted(t), None);

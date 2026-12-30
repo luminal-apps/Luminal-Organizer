@@ -232,49 +232,46 @@ impl App {
         // The rows are listed first: tapping one changes the tree.
         let mut rows = Vec::new();
         for g in &self.doc.groups {
-            rows.push((Item::Group(g.id), g.dimmed));
+            rows.push(Item::Group(g.id));
             if !g.open {
                 continue;
             }
             for s in Status::ALL {
-                let list = g.list(s);
-                rows.push((Item::List(g.id, s), g.dimmed || list.dimmed));
-                rows.extend(list.tasks.iter().map(|t| (Item::Task(t.id), g.dimmed || list.dimmed || t.dimmed)));
+                rows.push(Item::List(g.id, s));
+                rows.extend(g.list(s).tasks.iter().map(|t| Item::Task(t.id)));
             }
         }
         ui.scope_builder(UiBuilder::new().max_rect(r), |ui| {
             ui.set_clip_rect(r);
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, rows.len(), |ui, range| {
-                for (item, faded) in rows.get(range).unwrap_or_default() {
+                for item in rows.get(range).unwrap_or_default() {
                     let (rect, _) = ui.allocate_exact_size(vec2(r.width(), ROW), Sense::hover());
-                    self.row(ui, rect, *item, *faded);
+                    self.row(ui, rect, *item);
                 }
             });
         });
     }
 
-    fn row(&mut self, ui: &mut Ui, r: Rect, item: Item, faded: bool) {
+    fn row(&mut self, ui: &mut Ui, r: Rect, item: Item) {
         let th = self.theme();
         let lang = self.lang();
         let row = ui.interact(r, Id::unique(("row", item)), Sense::click());
-        let check_area = Rect::from_min_size(r.min, vec2(44.0, r.height()));
-        let check = ui.interact(check_area, Id::unique(("check", item)), Sense::click());
 
         // What the row says, copied out so that the taps below can change the document.
-        let (name, own, count, open, indent) = match item {
+        let (name, count, open, indent) = match item {
             Item::Group(id) => {
                 let Some(g) = self.doc.group(id) else { return };
-                (g.name.clone(), g.dimmed, Some(g.task_count()), Some(g.open), 0.0)
+                (g.name.clone(), Some(g.task_count()), Some(g.open), 0.0)
             }
             Item::List(id, s) => {
                 let Some(g) = self.doc.group(id) else { return };
                 let l = g.list(s);
-                (status_name(s, lang).to_owned(), l.dimmed, Some(l.tasks.len()), None, 22.0)
+                (status_name(s, lang).to_owned(), Some(l.tasks.len()), None, 22.0)
             }
             Item::Task(id) => {
                 let Some(t) = self.doc.task(id) else { return };
-                (t.title.clone(), t.dimmed, None, None, 22.0)
+                (t.title.clone(), None, None, 22.0)
             }
         };
 
@@ -283,17 +280,16 @@ impl App {
         } else if row.is_pointer_button_down_on() {
             ui.painter().rect_filled(r.shrink2(vec2(4.0, 0.0)), 0.0, th.pressed.gamma_multiply(0.5));
         }
-        checkbox(ui, check_area.center(), !own, th.edge);
 
-        let color = if faded { th.text.gamma_multiply(0.42) } else { th.text };
+        let color = th.text;
         let mid = r.center().y;
-        let mut x = r.left() + 50.0 + indent;
+        let left = r.left() + 14.0 + indent;
+        let mut x = left;
         let mut right = r.right() - 12.0;
         if let Some(n) = count {
-            let muted = if faded { th.muted.gamma_multiply(0.42) } else { th.muted };
-            let g = text(ui, &task_count(lang, n), font(13.0), muted, 120.0, 1);
+            let g = text(ui, &task_count(lang, n), font(13.0), th.muted, 120.0, 1);
             right -= g.size().x;
-            ui.painter().galley(pos2(right, mid - g.size().y / 2.0), g, muted);
+            ui.painter().galley(pos2(right, mid - g.size().y / 2.0), g, th.muted);
             right -= 8.0;
         }
         // Only groups fold.
@@ -316,11 +312,8 @@ impl App {
         let (size, lines) = if icon.is_some() { (16.0, 1) } else { (15.0, 2) };
         label(ui, pos2(x, mid), &name, font(size), color, right - x, lines);
 
-        if check.clicked() {
-            self.doc.toggle_dimmed(item);
-            self.save();
-        } else if row.clicked() {
-            let on_arrow = row.interact_pointer_pos().is_some_and(|p| p.x < r.left() + 50.0 + indent + 20.0);
+        if row.clicked() {
+            let on_arrow = row.interact_pointer_pos().is_some_and(|p| p.x < left + 20.0);
             let double = row.double_clicked();
             if open.is_none() || !on_arrow {
                 self.selected = Some(item);
