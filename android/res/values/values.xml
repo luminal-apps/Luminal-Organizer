@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Luminal Organizer</string>
     <color name="panel">#535353</color>
+    <color name="icon">#001E36</color>
     <style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar">
         <item name="android:windowBackground">@color/panel</item>
     </style>
