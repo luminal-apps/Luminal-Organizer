@@ -55,7 +55,9 @@ messages! {
     Delete: "Delete", "Удалить";
     Undo: "Undo", "Вернуть";
     Deleted: "Deleted", "Удалено";
-    DeleteGroup: "Delete this group and its tasks?", "Удалить группу вместе с задачами?";
+    DeleteGroup: "Delete group", "Удаление группы";
+    DeleteEmptyGroup: "Delete this group?", "Удалить эту группу?";
+    DeleteFullGroup: "Delete this group and its tasks?", "Удалить группу вместе с задачами?";
     SelectTask: "Select a task first", "Сначала выберите задачу";
     SelectStatus: "Select a group or status first", "Сначала выберите группу или статус";
     CannotDelete: "Statuses can't be deleted", "Статусы нельзя удалить";

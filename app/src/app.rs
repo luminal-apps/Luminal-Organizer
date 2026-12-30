@@ -118,7 +118,7 @@ impl App {
         };
         let (title, initial) = (self.t(title), initial.to_owned());
         self.asked = Some(what);
-        if !platform::ask_text(title, &initial, self.t(Msg::Ok), self.t(Msg::Cancel)) {
+        if !platform::ask_text(&self.theme(), title, &initial, self.t(Msg::Ok), self.t(Msg::Cancel)) {
             self.text_box = Some(TextBox { title, text: initial, fresh: true });
         }
     }
@@ -160,10 +160,8 @@ impl App {
         match self.selected {
             None => self.say(ctx, Msg::SelectTask, None),
             Some(Item::List(..)) => self.say(ctx, Msg::CannotDelete, None),
-            Some(item @ Item::Group(g)) if self.doc.group(g).is_some_and(|g| g.task_count() > 0) => {
-                self.confirm_delete = Some(item);
-            }
-            Some(item) => self.delete(ctx, item),
+            Some(item @ Item::Group(_)) => self.confirm_delete = Some(item),
+            Some(item @ Item::Task(_)) => self.delete(ctx, item),
         }
     }
 

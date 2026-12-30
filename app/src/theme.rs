@@ -17,6 +17,8 @@ pub struct Theme {
 }
 
 pub const ACCENT: Color32 = Color32::from_rgb(0x37, 0x8e, 0xf0);
+/// The main button of a dialog: dark enough for white text.
+pub const BUTTON: Color32 = Color32::from_rgb(0x14, 0x73, 0xe6);
 pub const VIEW_FRAME: Color32 = Color32::from_rgb(0xff, 0x50, 0x50);
 pub const ALL: [ThemeId; 4] = [ThemeId::Dark, ThemeId::MediumGray, ThemeId::LightGray, ThemeId::Light];
 

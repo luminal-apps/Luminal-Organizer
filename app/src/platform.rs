@@ -1,5 +1,6 @@
 //! What the app asks of the system. Android answers through `MainActivity`; the desktop preview
 //! has no native text box, so the app shows its own there.
+use crate::theme::Theme;
 use eframe::egui::Context;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
@@ -34,8 +35,10 @@ pub fn insets() -> [i32; 4] {
 
 #[cfg(not(target_os = "android"))]
 mod sys {
+    use super::Theme;
+
     /// False: there is no native text box here.
-    pub fn ask_text(_title: &str, _initial: &str, _ok: &str, _cancel: &str) -> bool {
+    pub fn ask_text(_theme: &Theme, _title: &str, _initial: &str, _ok: &str, _cancel: &str) -> bool {
         false
     }
     pub fn set_light_bars(_light: bool) {}
@@ -44,7 +47,8 @@ mod sys {
 
 #[cfg(target_os = "android")]
 mod sys {
-    use super::{CTX, inbox};
+    use super::{CTX, Theme, inbox};
+    use crate::theme::BUTTON;
     use jni::objects::{JClass, JObject, JString, JValue};
     use jni::sys::jint;
     use jni::{JNIEnv, JavaVM};
@@ -75,15 +79,21 @@ mod sys {
         result.is_ok()
     }
 
-    pub fn ask_text(title: &str, initial: &str, ok: &str, cancel: &str) -> bool {
+    pub fn ask_text(theme: &Theme, title: &str, initial: &str, ok: &str, cancel: &str) -> bool {
         with_activity(|env, activity| {
             let mut args = Vec::new();
             for s in [title, initial, ok, cancel] {
                 args.push(env.new_string(s)?);
             }
-            let args: Vec<JValue> = args.iter().map(|s| JValue::Object(s)).collect();
+            // In the order `MainActivity.askText` reads them.
+            let colors = [theme.panel, theme.sunken, theme.line, theme.edge, theme.pressed, theme.text, BUTTON]
+                .map(|c| jint::from_be_bytes([0xff, c.r(), c.g(), c.b()]));
+            let array = env.new_int_array(colors.len() as jint)?;
+            env.set_int_array_region(&array, 0, &colors)?;
+            let mut args: Vec<JValue> = args.iter().map(|s| JValue::Object(s)).collect();
+            args.push(JValue::Object(&array));
             let string = "Ljava/lang/String;";
-            env.call_method(activity, "askText", format!("({string}{string}{string}{string})V"), &args)?;
+            env.call_method(activity, "askText", format!("({string}{string}{string}{string}[I)V"), &args)?;
             Ok(())
         })
     }

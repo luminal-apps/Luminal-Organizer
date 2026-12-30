@@ -1,11 +1,10 @@
 //! Drawing. Each panel gets a rectangle and paints itself in it, sized for fingers.
 use crate::app::{App, Ask, Tab, TextBox, medium};
 use crate::icons::Icon;
-use crate::theme::{self, ACCENT, VIEW_FRAME};
+use crate::theme::{self, ACCENT, BUTTON, VIEW_FRAME};
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
-    self, Align2, Color32, FontFamily, FontId, Id, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
-    pos2, vec2,
+    self, Align2, Color32, FontFamily, FontId, Id, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 use organizer_core::i18n::task_count;
 use organizer_core::{Item, Lang, Msg, Status};
@@ -396,22 +395,28 @@ impl App {
 
     fn toast_bar(&mut self, ui: &mut Ui, panel: Rect) {
         let Some(toast) = &self.toast else { return };
+        let th = self.theme();
+        // A strip docked to the buttons below, like the rest of the panel.
         let r = Rect::from_min_max(
-            pos2(panel.left() + 8.0, panel.bottom() - BAR - 54.0),
-            pos2(panel.right() - 8.0, panel.bottom() - BAR - 6.0),
+            pos2(panel.left() + 4.0, panel.bottom() - BAR - 46.0),
+            pos2(panel.right() - 4.0, panel.bottom() - BAR),
         );
         let (message, undo) = (toast.text.clone(), toast.undo.is_some());
         let undo_text = self.t(Msg::Undo);
-        let tapped = egui::Area::new(Id::unique("toast")).fixed_pos(r.min).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
+        let area = egui::Area::new(Id::unique("toast")).fixed_pos(r.min).order(egui::Order::Foreground);
+        let tapped = area.show(ui.ctx(), |ui| {
             let (_, re) = ui.allocate_exact_size(r.size(), Sense::click());
-            ui.painter().rect_filled(r, 5.0, Color32::from_gray(0x1c));
-            let mut width = r.width() - 28.0;
+            ui.painter().rect(r, 3.0, th.sunken, Stroke::new(1.0, th.edge), StrokeKind::Inside);
+            let mut width = r.width() - 24.0;
             if undo {
-                let g = text(ui, undo_text, FontId::new(15.0, medium()), Color32::from_rgb(0x78, 0xad, 0xf6), 120.0, 1);
-                width -= g.size().x + 14.0;
-                ui.painter().galley(pos2(r.right() - 14.0 - g.size().x, r.center().y - g.size().y / 2.0), g, ACCENT);
+                let g = text(ui, undo_text, font(14.0), th.text, 120.0, 1);
+                let b = Rect::from_min_max(pos2(r.right() - g.size().x - 34.0, r.top() + 7.0), r.max - vec2(8.0, 7.0));
+                let fill = if re.is_pointer_button_down_on() { th.pressed } else { th.panel };
+                ui.painter().rect(b, 3.0, fill, Stroke::new(1.0, th.edge), StrokeKind::Inside);
+                ui.painter().galley(b.center() - g.size() / 2.0, g, th.text);
+                width -= b.width() + 8.0;
             }
-            label(ui, r.left_center() + vec2(14.0, 0.0), &message, font(14.0), Color32::from_gray(0xee), width, 2);
+            label(ui, r.left_center() + vec2(12.0, 0.0), &message, font(14.0), th.text, width, 2);
             // The right half is the Undo button: a target no finger misses.
             re.clicked().then(|| re.interact_pointer_pos().is_some_and(|p| p.x > r.center().x))
         });
@@ -422,58 +427,76 @@ impl App {
         }
     }
 
+    /// A dialog that looks like a panel: its title is a tab. `MainActivity.askText` draws the same in Java.
+    /// Returns what the body returned, then whether Cancel or the main button was tapped.
+    fn dialog<R>(&self, ui: &Ui, id: &str, title: &str, main: &str, body: impl FnOnce(&mut Ui) -> R) -> (R, bool, bool) {
+        let th = self.theme();
+        let frame = egui::Frame::NONE.fill(th.panel).stroke(Stroke::new(1.0, th.edge)).corner_radius(4.0);
+        let modal = egui::Modal::new(Id::unique(id)).frame(frame).show(ui.ctx(), |ui| {
+            ui.set_width(300.0);
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            let (bar, _) = ui.allocate_exact_size(vec2(300.0, TAB), Sense::hover());
+            self.tab_bar(ui, bar, title);
+            let result = egui::Frame::NONE.inner_margin(16.0).show(ui, body).inner;
+            let (row, _) = ui.allocate_exact_size(vec2(300.0, 54.0), Sense::hover());
+            let size = vec2(104.0, 40.0);
+            let right = Rect::from_min_size(pos2(row.right() - 16.0 - size.x, row.top()), size);
+            let left = right.translate(vec2(-size.x - 8.0, 0.0));
+            let mut tapped = [false; 2];
+            for (i, (r, s)) in [(left, self.t(Msg::Cancel)), (right, main)].into_iter().enumerate() {
+                let re = ui.interact(r, Id::unique((id, i)), Sense::click());
+                let (mut fill, ink) = if i == 1 { (BUTTON, Color32::WHITE) } else { (th.panel, th.text) };
+                if re.is_pointer_button_down_on() {
+                    fill = if i == 1 { BUTTON.gamma_multiply(0.8) } else { th.pressed };
+                }
+                let stroke = if i == 1 { Stroke::NONE } else { Stroke::new(1.0, th.edge) };
+                ui.painter().rect(r, 3.0, fill, stroke, StrokeKind::Inside);
+                ui.painter().text(r.center(), Align2::CENTER_CENTER, s, font(15.0), ink);
+                tapped[i] = re.clicked();
+            }
+            (result, tapped)
+        });
+        let close = modal.should_close();
+        let (result, [cancel, ok]) = modal.inner;
+        (result, cancel || (close && !ok), ok)
+    }
+
     fn dialogs(&mut self, ui: &mut Ui) {
-        let button = |ui: &mut Ui, s: &str| -> Response {
-            ui.add(egui::Button::new(egui::RichText::new(s).font(font(15.0))).min_size(vec2(96.0, 44.0)))
-        };
-        let dialog = egui::Frame::popup(ui.style()).inner_margin(18.0);
-        if let Some(item) = self.confirm_delete {
-            let modal = egui::Modal::new(Id::unique("confirm")).frame(dialog).show(ui.ctx(), |ui| {
-                ui.set_width(250.0);
-                ui.label(egui::RichText::new(self.doc.name(item).unwrap_or_default()).font(FontId::new(16.0, medium())));
-                ui.add_space(6.0);
-                ui.label(egui::RichText::new(self.t(Msg::DeleteGroup)).font(font(15.0)));
-                ui.add_space(14.0);
-                ui.horizontal(|ui| {
-                    let cancel = button(ui, self.t(Msg::Cancel)).clicked();
-                    let delete = button(ui, self.t(Msg::Delete)).clicked();
-                    (cancel, delete)
-                })
-                .inner
+        if let Some(item @ Item::Group(id)) = self.confirm_delete {
+            let full = self.doc.group(id).is_some_and(|g| g.task_count() > 0);
+            let question = self.t(if full { Msg::DeleteFullGroup } else { Msg::DeleteEmptyGroup });
+            let name = self.doc.name(item).unwrap_or_default();
+            let color = self.theme().text;
+            let title = self.t(Msg::DeleteGroup);
+            let ((), cancel, delete) = self.dialog(ui, "confirm", title, self.t(Msg::Delete), |ui| {
+                for (s, font) in [(name, FontId::new(16.0, medium())), (question, font(15.0))] {
+                    let g = text(ui, s, font, color, 268.0, 3);
+                    let (r, _) = ui.allocate_exact_size(vec2(268.0, g.size().y + 6.0), Sense::hover());
+                    ui.painter().galley(r.min, g, color);
+                }
             });
-            let (cancel, delete) = modal.inner;
-            if cancel || delete || modal.should_close() {
+            if cancel || delete {
                 self.confirm_delete = None;
             }
             if delete {
                 self.delete(ui.ctx(), item);
             }
         }
-        if let Some(TextBox { title, mut text, fresh }) = self.text_box.take() {
-            let modal = egui::Modal::new(Id::unique("text")).frame(dialog).show(ui.ctx(), |ui| {
-                ui.set_width(270.0);
-                ui.label(egui::RichText::new(title).font(FontId::new(16.0, medium())));
-                ui.add_space(8.0);
-                let edit = ui.add(egui::TextEdit::singleline(&mut text).font(font(16.0)).desired_width(f32::INFINITY));
+        if let Some(TextBox { title, text: mut value, fresh }) = self.text_box.take() {
+            let (enter, cancel, ok) = self.dialog(ui, "text", title, self.t(Msg::Ok), |ui| {
+                let edit = egui::TextEdit::singleline(&mut value).font(font(16.0)).margin(10.0).desired_width(f32::INFINITY);
+                let edit = ui.add(edit);
                 if fresh {
                     edit.request_focus();
                 }
-                let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                ui.add_space(12.0);
-                ui.horizontal(|ui| {
-                    let cancel = button(ui, self.t(Msg::Cancel)).clicked();
-                    let ok = button(ui, self.t(Msg::Ok)).clicked();
-                    (cancel, ok || enter)
-                })
-                .inner
+                edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
             });
-            let (cancel, ok) = modal.inner;
-            if ok {
-                self.answer(Some(text));
-            } else if cancel || modal.should_close() {
+            if ok || enter {
+                self.answer(Some(value));
+            } else if cancel {
                 self.answer(None);
             } else {
-                self.text_box = Some(TextBox { title, text, fresh: false });
+                self.text_box = Some(TextBox { title, text: value, fresh: false });
             }
         }
     }

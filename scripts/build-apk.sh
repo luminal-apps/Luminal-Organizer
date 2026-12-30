@@ -41,10 +41,12 @@ done
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 IFS=. read -r major minor patch <<<"$version"
 "$TOOLS/aapt2" compile --dir android/res -o "$work/res.zip"
-"$TOOLS/aapt2" link -o "$work/base.apk" -I "$PLATFORM" --manifest android/AndroidManifest.xml \
+mkdir "$work/assets" "$work/gen"
+cp app/assets/fonts/Inter-*.ttf app/assets/fonts/OFL-Inter.txt "$work/assets/"
+"$TOOLS/aapt2" link -o "$work/base.apk" -A "$work/assets" --java "$work/gen" -I "$PLATFORM" --manifest android/AndroidManifest.xml \
     --min-sdk-version $MIN_SDK --target-sdk-version $TARGET_SDK \
     --version-code $((major * 10000 + minor * 100 + patch)) --version-name "$version" "$work/res.zip"
-javac -nowarn --release 11 -Xlint:-options -cp "$PLATFORM" -d "$work/classes" $(find android/java -name '*.java') 2>&1 | grep -v '^Note:' || true
+javac -nowarn --release 11 -Xlint:-options -cp "$PLATFORM" -d "$work/classes" $(find android/java "$work/gen" -name '*.java') 2>&1 | grep -v '^Note:' || true
 "$TOOLS/d8" --release --min-api $MIN_SDK --lib "$PLATFORM" --output "$work/apk" $(find "$work/classes" -name '*.class')
 # Libraries stay uncompressed and page-aligned, so Android maps them straight from the APK.
 (cd "$work/apk" && zip -q -X "$work/base.apk" classes.dex && zip -q -X -0 -r "$work/base.apk" lib)
