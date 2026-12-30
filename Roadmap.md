@@ -8,7 +8,7 @@ are not agreed on.
 - **Canvas** (behind the Navigator's red frame): active tasks as rectangles that can be moved freely. The Navigator
   shows a miniature, and the red frame the visible part.
   - *Suggested:* tapping the Navigator opens the canvas full screen, and Back returns to the panels.
-  - *Suggested:* a rectangle shows the task's title, in a colour for its group.
+  - Colour coding tasks in Active and in the canvas
 - **Date and time of a task**: an inactive field in "Task adjustments" (the half-filled circle, "adjustment layer", or a
   double tap on the task).
 - **Info tab**: has Export and Import; what else goes there is not decided.
