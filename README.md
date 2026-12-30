@@ -1,22 +1,16 @@
 # <img src="docs/icon.png" width="30" align="absmiddle" alt=""> Luminal Organizer
 
-A task organizer for Android phones that looks like an image editor's panels, written in Rust.
-
-**Alpha stage:** the app is in early development. Some parts are still placeholders, and things may change.
+A task organizer for Android phones inspired by Adobe Photoshop UI. If you are used to working in the editor, you will get into a productive mood!
 
 <p align="center">
   <img src="docs/screenshot.png" alt="The app in its four color themes: the Navigator on top, and groups of tasks in the Actions panel below">
 </p>
 
-The interface is inspired by Adobe Photoshop, mainly its Actions panel. If you are used to working in an
-image editor, the familiar panels help you get into a productive mood.
+**Alpha stage:** the app is in early development. Some parts are still placeholders, and things may change.
 
-The icons and styles come from [PhotoCraft](https://github.com/storytold/photocraft), an open-source image
-editor, and its [craft-libs](https://github.com/storytold/craft-libs). Luminal Organizer is a separate
-project, not affiliated with PhotoCraft or Adobe.
+The icons and styles come from [PhotoCraft](https://github.com/storytold/photocraft), an open-source image editor, and its [craft-libs](https://github.com/storytold/craft-libs).
 
-Tasks live in groups (Work, Life, Hobby and your own), each with three statuses. The buttons at the
-bottom work on the selected row:
+Tasks live in groups (Work, Life, Hobby and your own), each with three statuses. The buttons at the bottom work on the selected row:
 
 | Button | Does |
 |---|---|
