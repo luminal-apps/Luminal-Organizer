@@ -22,7 +22,7 @@ bottom work on the selected row:
 |---|---|
 | Stop, record, play | Move the task, or all tasks of the selected status, to Backlog, Ideas or Active |
 | Folder | New group |
-| Plus | New task in the selected status |
+| Plus | New task in the selected status, or in Ideas if a group is selected |
 | Bin | Delete a task, a group, or all tasks of a status, with Undo |
 | Half-filled circle | Adjustments: rename the selected group or task (a task's date and time: not made yet) |
 

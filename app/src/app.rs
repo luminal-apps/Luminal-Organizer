@@ -241,10 +241,10 @@ impl App {
         self.save();
     }
 
-    /// Where a new task goes: the selected status, or the selected group's active tasks.
+    /// Where a new task goes: the selected status, or the ideas of the selected group.
     pub fn add_target(&self) -> Option<(u64, Status)> {
         match self.selected? {
-            Item::Group(g) => Some((g, Status::Active)),
+            Item::Group(g) => Some((g, Status::Ideas)),
             Item::List(g, s) => Some((g, s)),
             Item::Task(t) => self.doc.locate(t).map(|(g, s, _)| (g, s)),
         }
