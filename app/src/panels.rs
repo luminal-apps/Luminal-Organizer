@@ -1,0 +1,518 @@
+//! Drawing. Each panel gets a rectangle and paints itself in it, sized for fingers.
+use crate::app::{App, Ask, Tab, TextBox, medium};
+use crate::icons::Icon;
+use crate::theme::{self, ACCENT, VIEW_FRAME};
+use eframe::egui::text::{LayoutJob, TextWrapping};
+use eframe::egui::{
+    self, Align2, Color32, FontFamily, FontId, Id, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
+    pos2, vec2,
+};
+use luminal_core::i18n::task_count;
+use luminal_core::{Item, Lang, Msg, Status};
+
+const ROW: f32 = 44.0;
+const TAB: f32 = 38.0;
+const STRIP: f32 = 50.0;
+const BAR: f32 = 50.0;
+
+fn font(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Proportional)
+}
+
+fn split_top(r: Rect, h: f32) -> (Rect, Rect) {
+    r.split_top_bottom_at_y((r.top() + h).min(r.bottom()))
+}
+
+/// Text of at most `rows` lines, ending in "…" when it does not fit.
+fn text(ui: &Ui, s: &str, font: FontId, color: Color32, width: f32, rows: usize) -> std::sync::Arc<egui::Galley> {
+    let mut job = LayoutJob::simple(s.to_owned(), font, color, width);
+    job.wrap = TextWrapping { max_width: width.max(1.0), max_rows: rows, ..Default::default() };
+    ui.painter().layout_job(job)
+}
+
+/// Text placed by its left middle.
+fn label(ui: &Ui, at: Pos2, s: &str, font: FontId, color: Color32, width: f32, rows: usize) {
+    let g = text(ui, s, font, color, width, rows);
+    ui.painter().galley(pos2(at.x, at.y - g.size().y / 2.0), g, color);
+}
+
+impl App {
+    pub fn show(&mut self, ui: &mut Ui, safe: Rect) {
+        let main = if safe.width() > safe.height() {
+            let (nav, main) = safe.split_left_right_at_x(safe.left() + safe.width() * 0.42);
+            self.navigator(ui, nav);
+            ui.painter().vline(main.left(), main.y_range(), Stroke::new(1.0, self.theme().line));
+            main
+        } else {
+            let (nav, main) = split_top(safe, (safe.height() * 0.35).min(300.0));
+            self.navigator(ui, nav);
+            main
+        };
+        let (panel, strip) = main.split_left_right_at_x(main.right() - STRIP);
+        self.strip(ui, strip);
+        let (tabs, body) = split_top(panel, TAB);
+        let title = match self.tab {
+            Tab::Actions => Msg::Actions,
+            Tab::Info => Msg::Info,
+            Tab::Settings => Msg::Settings,
+        };
+        self.tab_bar(ui, tabs, self.t(title));
+        match self.tab {
+            Tab::Actions => {
+                self.panel_menu(ui, tabs);
+                let (list, bar) = body.split_top_bottom_at_y((body.bottom() - BAR).max(body.top()));
+                self.tree(ui, list);
+                self.toolbar(ui, bar);
+            }
+            Tab::Info => self.empty(ui, body, Msg::InfoSoon),
+            Tab::Settings => self.settings(ui, body),
+        }
+        self.toast_bar(ui, panel);
+        self.dialogs(ui);
+    }
+
+    fn tab_bar(&self, ui: &Ui, r: Rect, title: &str) {
+        let th = self.theme();
+        let p = ui.painter();
+        p.rect_filled(r, 0.0, th.sunken);
+        let g = text(ui, title, FontId::new(15.0, medium()), th.text, r.width() - 80.0, 1);
+        let tab = Rect::from_min_size(r.min, vec2(g.size().x + 24.0, r.height()));
+        p.rect_filled(tab, 0.0, th.panel);
+        p.vline(tab.right(), tab.y_range(), Stroke::new(1.0, th.line));
+        p.hline(r.x_range(), r.top(), Stroke::new(1.0, th.line));
+        p.galley(pos2(tab.left() + 12.0, tab.center().y - g.size().y / 2.0), g, th.text);
+    }
+
+    fn navigator(&mut self, ui: &mut Ui, r: Rect) {
+        let th = self.theme();
+        let (tabs, body) = split_top(r, TAB);
+        self.tab_bar(ui, tabs, self.t(Msg::Navigator));
+        let (view, controls) = body.split_top_bottom_at_y((body.bottom() - 46.0).max(body.top()));
+        let view = view.shrink2(vec2(8.0, 6.0));
+        if view.is_positive() {
+            let p = ui.painter().with_clip_rect(view);
+            p.rect_filled(view, 2.0, th.sunken);
+            // Placeholder for the canvas: a page with one rectangle per active task.
+            let size = view.shrink(6.0).size();
+            let height = size.y.min(size.x / 1.4);
+            let page = Rect::from_center_size(view.center(), vec2(height * 1.4, height));
+            p.rect_filled(page, 0.0, Color32::WHITE);
+            let active = self.doc.groups.iter().flat_map(|g| g.active.tasks.iter()).count().min(12);
+            let cell = vec2(page.width() / 4.0, page.height() / 4.0);
+            for i in 0..active {
+                let at = page.min + vec2((i % 4) as f32 * cell.x, (i / 4) as f32 * cell.y);
+                let card = Rect::from_min_size(at, cell).shrink(cell.y * 0.16);
+                p.rect(card, 1.0, Color32::from_gray(0xe4), Stroke::new(1.0, Color32::from_gray(0x70)), StrokeKind::Inside);
+            }
+            let at = pos2(page.center().x, page.bottom() - 6.0);
+            p.text(at, Align2::CENTER_BOTTOM, self.t(Msg::CanvasSoon), font(11.0), Color32::from_gray(0x60));
+            // The part of the page on screen: everything up to 100 %.
+            let frame = Rect::from_center_size(view.center(), view.size() / self.zoom.max(1.0));
+            p.rect_stroke(frame, 3.0, Stroke::new(2.0, VIEW_FRAME), StrokeKind::Inside);
+        }
+
+        let mid = controls.center().y - 2.0;
+        let field = Rect::from_min_size(pos2(controls.left() + 8.0, mid - 15.0), vec2(82.0, 30.0));
+        ui.painter().rect(field, 4.0, th.sunken, Stroke::new(1.0, th.edge), StrokeKind::Inside);
+        let percent = format!("{:.0} %", self.zoom * 100.0);
+        let mono = FontId::new(14.0, FontFamily::Monospace);
+        ui.painter().text(field.center(), Align2::CENTER_CENTER, percent, mono, th.text);
+        let minus = Rect::from_center_size(pos2(field.right() + 24.0, mid), Vec2::splat(44.0));
+        let plus = Rect::from_center_size(pos2(controls.right() - 24.0, mid), Vec2::splat(44.0));
+        for (rect, name, factor) in [(minus, "zoom-out", 1.0 / 1.25), (plus, "zoom-in", 1.25)] {
+            let re = ui.interact(rect, Id::unique(name), Sense::click());
+            let c = rect.center();
+            let stroke = Stroke::new(1.5, th.text);
+            ui.painter().hline(c.x - 6.0..=c.x + 6.0, c.y, stroke);
+            if factor > 1.0 {
+                ui.painter().vline(c.x, c.y - 6.0..=c.y + 6.0, stroke);
+            }
+            if re.clicked() {
+                self.zoom = (self.zoom * factor).clamp(0.1, 4.0);
+            }
+        }
+        // Logarithmic, so 10 %..400 % spreads evenly.
+        let track = Rect::from_x_y_ranges(minus.right() + 6.0..=plus.left() - 6.0, mid - 20.0..=mid + 20.0);
+        if track.width() > 20.0 {
+            let re = ui.interact(track, Id::unique("zoom"), Sense::click_and_drag());
+            let span = 40f32.ln();
+            if let Some(at) = re.interact_pointer_pos() {
+                self.zoom = 0.1 * (((at.x - track.left()) / track.width()).clamp(0.0, 1.0) * span).exp();
+            }
+            let x = track.left() + (self.zoom / 0.1).ln() / span * track.width();
+            ui.painter().hline(track.x_range(), mid, Stroke::new(3.0, th.edge));
+            ui.painter().hline(track.left()..=x, mid, Stroke::new(3.0, th.text));
+            ui.painter().circle(pos2(x, mid), 8.0, Color32::from_gray(0xee), Stroke::new(1.5, Color32::from_gray(0x28)));
+        }
+    }
+
+    fn strip(&mut self, ui: &mut Ui, r: Rect) {
+        let th = self.theme();
+        ui.painter().vline(r.left(), r.y_range(), Stroke::new(1.0, th.line));
+        ui.painter().hline(r.x_range(), r.top(), Stroke::new(1.0, th.line));
+        let mut y = r.top() + 8.0;
+        for (tab, icon) in [(Tab::Actions, Icon::Play), (Tab::Info, Icon::Info), (Tab::Settings, Icon::Settings)] {
+            for i in 0..8 {
+                let x = r.center().x - 12.25 + i as f32 * 3.5;
+                ui.painter().vline(x, y..=y + 6.0, Stroke::new(1.0, th.edge));
+            }
+            let b = Rect::from_min_size(pos2(r.left() + 2.0, y + 8.0), vec2(r.width() - 4.0, 46.0));
+            let re = ui.interact(b, Id::unique(("tab", tab as u8)), Sense::click());
+            if re.clicked() {
+                self.tab = tab;
+            }
+            if self.tab == tab {
+                ui.painter().rect(b, 3.0, th.selected, Stroke::new(1.5, ACCENT), StrokeKind::Inside);
+            } else if re.is_pointer_button_down_on() {
+                ui.painter().rect_filled(b, 3.0, th.pressed);
+            }
+            self.icons.paint(ui.painter(), icon, b.center(), 26.0, th.text);
+            y = b.bottom() + 8.0;
+        }
+    }
+
+    fn panel_menu(&mut self, ui: &mut Ui, tabs: Rect) {
+        let th = self.theme();
+        let b = Rect::from_min_max(pos2(tabs.right() - 48.0, tabs.top()), tabs.max);
+        let re = ui.interact(b, Id::unique("panel-menu"), Sense::click());
+        for dx in [-5.0, 0.0, 5.0] {
+            ui.painter().circle_filled(b.center() + vec2(dx, 0.0), 1.5, th.text);
+        }
+        egui::Popup::menu(&re).show(|ui| {
+            ui.spacing_mut().button_padding = vec2(14.0, 12.0);
+            ui.set_min_width(180.0);
+            let item = |ui: &mut Ui, s: &str| ui.button(egui::RichText::new(s).font(font(15.0))).clicked();
+            let named = self.selected.filter(|s| !matches!(s, Item::List(..)));
+            if let Some(selected) = named
+                && item(ui, self.t(Msg::Rename))
+            {
+                self.ask(Ask::Rename(selected));
+            }
+            for (msg, open) in [(Msg::ExpandAll, true), (Msg::CollapseAll, false)] {
+                if item(ui, self.t(msg)) {
+                    self.doc.set_all_open(open);
+                    self.save();
+                }
+            }
+        });
+    }
+
+    fn tree(&mut self, ui: &mut Ui, r: Rect) {
+        // The rows are listed first: tapping one changes the tree.
+        let mut rows = Vec::new();
+        for g in &self.doc.groups {
+            rows.push((Item::Group(g.id), g.dimmed));
+            if !g.open {
+                continue;
+            }
+            for s in Status::ALL {
+                let list = g.list(s);
+                rows.push((Item::List(g.id, s), g.dimmed || list.dimmed));
+                if list.open {
+                    rows.extend(list.tasks.iter().map(|t| (Item::Task(t.id), g.dimmed || list.dimmed || t.dimmed)));
+                }
+            }
+        }
+        ui.scope_builder(UiBuilder::new().max_rect(r), |ui| {
+            ui.set_clip_rect(r);
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, rows.len(), |ui, range| {
+                for (item, faded) in rows.get(range).unwrap_or_default() {
+                    let (rect, _) = ui.allocate_exact_size(vec2(r.width(), ROW), Sense::hover());
+                    self.row(ui, rect, *item, *faded);
+                }
+            });
+        });
+    }
+
+    fn row(&mut self, ui: &mut Ui, r: Rect, item: Item, faded: bool) {
+        let th = self.theme();
+        let lang = self.lang();
+        let row = ui.interact(r, Id::unique(("row", item)), Sense::click());
+        let check_area = Rect::from_min_size(r.min, vec2(44.0, r.height()));
+        let check = ui.interact(check_area, Id::unique(("check", item)), Sense::click());
+
+        // What the row says, copied out so that the taps below can change the document.
+        let (name, own, count, open, indent) = match item {
+            Item::Group(id) => {
+                let Some(g) = self.doc.group(id) else { return };
+                (g.name.clone(), g.dimmed, Some(g.task_count()), Some(g.open), 0.0)
+            }
+            Item::List(id, s) => {
+                let Some(g) = self.doc.group(id) else { return };
+                let l = g.list(s);
+                (status_name(s, lang).to_owned(), l.dimmed, Some(l.tasks.len()), Some(l.open), 22.0)
+            }
+            Item::Task(id) => {
+                let Some(t) = self.doc.task(id) else { return };
+                (t.title.clone(), t.dimmed, None, None, 22.0)
+            }
+        };
+
+        if self.selected == Some(item) {
+            ui.painter().rect_filled(r.shrink2(vec2(4.0, 0.0)), 0.0, th.selected);
+        } else if row.is_pointer_button_down_on() {
+            ui.painter().rect_filled(r.shrink2(vec2(4.0, 0.0)), 0.0, th.pressed.gamma_multiply(0.5));
+        }
+        checkbox(ui, check_area.center(), !own, th.edge);
+
+        let color = if faded { th.text.gamma_multiply(0.42) } else { th.text };
+        let mid = r.center().y;
+        let mut x = r.left() + 50.0 + indent;
+        let mut right = r.right() - 12.0;
+        if let Some(n) = count {
+            let muted = if faded { th.muted.gamma_multiply(0.42) } else { th.muted };
+            let g = text(ui, &task_count(lang, n), font(13.0), muted, 120.0, 1);
+            right -= g.size().x;
+            ui.painter().galley(pos2(right, mid - g.size().y / 2.0), g, muted);
+            right -= 8.0;
+        }
+        if let Some(open) = open {
+            triangle(ui, pos2(x + 6.0, mid), open, color);
+            let icon = match (item, open) {
+                (Item::Group(_), true) => Icon::FolderOpen,
+                (Item::Group(_), false) => Icon::Folder,
+                (Item::List(_, s), _) => status_icon(s),
+                (Item::Task(_), _) => return,
+            };
+            self.icons.paint(ui.painter(), icon, pos2(x + 30.0, mid), 22.0, color);
+            x += 48.0;
+            label(ui, pos2(x, mid), &name, font(16.0), color, right - x, 1);
+        } else {
+            x += 48.0;
+            label(ui, pos2(x, mid), &name, font(15.0), color, right - x, 2);
+        }
+
+        if check.clicked() {
+            self.doc.toggle_dimmed(item);
+            self.save();
+        } else if row.double_clicked() && !matches!(item, Item::List(..)) {
+            self.selected = Some(item);
+            self.ask(Ask::Rename(item));
+        } else if row.clicked() {
+            let on_arrow = row.interact_pointer_pos().is_some_and(|p| p.x < r.left() + 50.0 + indent + 20.0);
+            if open.is_some() && on_arrow {
+                self.doc.toggle_open(item);
+                self.save();
+            } else {
+                self.selected = Some(item);
+            }
+        }
+    }
+
+    fn toolbar(&mut self, ui: &mut Ui, r: Rect) {
+        let th = self.theme();
+        ui.painter().hline(r.left() + 6.0..=r.right() - 6.0, r.top(), Stroke::new(1.0, th.line));
+        let buttons = [Icon::Stop, Icon::Record, Icon::Play, Icon::Folder, Icon::Plus, Icon::Trash, Icon::Properties];
+        let task_status = match self.selected {
+            Some(Item::Task(t)) => self.doc.locate(t).map(|l| l.1),
+            _ => None,
+        };
+        let w = (r.width() - 8.0) / buttons.len() as f32;
+        let ctx = ui.ctx().clone();
+        for (i, icon) in buttons.into_iter().enumerate() {
+            let b = Rect::from_min_size(pos2(r.left() + 4.0 + i as f32 * w, r.top() + 1.0), vec2(w, r.height() - 1.0));
+            let re = ui.interact(b, Id::unique(("tool", i)), Sense::click());
+            let target = match icon {
+                Icon::Stop => Some(Status::Backlog),
+                Icon::Record => Some(Status::Ideas),
+                Icon::Play => Some(Status::Active),
+                _ => None,
+            };
+            let live = match icon {
+                Icon::Stop | Icon::Record | Icon::Play => task_status.is_some() && task_status != target,
+                Icon::Plus => self.selected.is_some(),
+                Icon::Trash => !matches!(self.selected, None | Some(Item::List(..))),
+                Icon::Properties => false,
+                _ => true,
+            };
+            if re.is_pointer_button_down_on() {
+                ui.painter().rect_filled(b.shrink(3.0), 3.0, th.pressed);
+            }
+            let color = if live { th.text } else { th.text.gamma_multiply(0.42) };
+            self.icons.paint(ui.painter(), icon, b.center(), 24.0, color);
+            if !re.clicked() {
+                continue;
+            }
+            match (icon, target) {
+                (_, Some(to)) => self.move_selected(&ctx, to),
+                (Icon::Folder, _) => self.ask(Ask::AddGroup),
+                (Icon::Plus, _) => match self.add_target() {
+                    Some((g, s)) => self.ask(Ask::AddTask(g, s)),
+                    None => self.say(&ctx, Msg::SelectStatus, None),
+                },
+                (Icon::Trash, _) => self.delete_selected(&ctx),
+                _ => self.say(&ctx, Msg::PropertiesSoon, None),
+            }
+        }
+    }
+
+    fn empty(&self, ui: &Ui, r: Rect, msg: Msg) {
+        ui.painter().text(r.center(), Align2::CENTER_CENTER, self.t(msg), font(15.0), self.theme().muted);
+    }
+
+    fn settings(&mut self, ui: &mut Ui, r: Rect) {
+        let th = self.theme();
+        ui.scope_builder(UiBuilder::new().max_rect(r.shrink2(vec2(14.0, 0.0))), |ui| {
+            ui.set_clip_rect(r);
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                let heading = |ui: &mut Ui, s: &str| {
+                    let (h, _) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
+                    label(ui, h.left_center() + vec2(0.0, 4.0), s, FontId::new(14.0, medium()), th.muted, h.width(), 1);
+                };
+                heading(ui, self.t(Msg::Theme));
+                let (swatches, _) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::hover());
+                let size = ((swatches.width() - 24.0) / 4.0).min(48.0);
+                for (i, id) in theme::ALL.into_iter().enumerate() {
+                    let at = swatches.min + vec2(i as f32 * (size + 8.0), 2.0);
+                    let s = Rect::from_min_size(at, Vec2::splat(size));
+                    let current = self.doc.settings.theme == id;
+                    let stroke = if current { Stroke::new(3.0, ACCENT) } else { Stroke::new(1.0, th.edge) };
+                    ui.painter().rect(s, 3.0, theme::theme(id).panel, stroke, StrokeKind::Inside);
+                    if ui.interact(s, Id::unique(("theme", i)), Sense::click()).clicked() && !current {
+                        self.set_theme(id);
+                    }
+                }
+                heading(ui, self.t(Msg::Language));
+                for (name, value) in
+                    [(self.t(Msg::LanguageSystem), None), ("English", Some(Lang::En)), ("Русский", Some(Lang::Ru))]
+                {
+                    let (row, re) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+                    let current = self.doc.settings.language == value;
+                    let c = pos2(row.left() + 12.0, row.center().y);
+                    ui.painter().circle_stroke(c, 9.0, Stroke::new(1.5, if current { ACCENT } else { th.edge }));
+                    if current {
+                        ui.painter().circle_filled(c, 5.0, ACCENT);
+                    }
+                    label(ui, pos2(row.left() + 34.0, c.y), name, font(16.0), th.text, row.width() - 34.0, 1);
+                    if re.clicked() && !current {
+                        self.set_language(value);
+                    }
+                }
+            });
+        });
+    }
+
+    fn toast_bar(&mut self, ui: &mut Ui, panel: Rect) {
+        let Some(toast) = &self.toast else { return };
+        let r = Rect::from_min_max(
+            pos2(panel.left() + 8.0, panel.bottom() - BAR - 54.0),
+            pos2(panel.right() - 8.0, panel.bottom() - BAR - 6.0),
+        );
+        let (message, undo) = (toast.text.clone(), toast.undo.is_some());
+        let undo_text = self.t(Msg::Undo);
+        let tapped = egui::Area::new(Id::unique("toast")).fixed_pos(r.min).order(egui::Order::Foreground).show(ui.ctx(), |ui| {
+            let (_, re) = ui.allocate_exact_size(r.size(), Sense::click());
+            ui.painter().rect_filled(r, 5.0, Color32::from_gray(0x1c));
+            let mut width = r.width() - 28.0;
+            if undo {
+                let g = text(ui, undo_text, FontId::new(15.0, medium()), Color32::from_rgb(0x78, 0xad, 0xf6), 120.0, 1);
+                width -= g.size().x + 14.0;
+                ui.painter().galley(pos2(r.right() - 14.0 - g.size().x, r.center().y - g.size().y / 2.0), g, ACCENT);
+            }
+            label(ui, r.left_center() + vec2(14.0, 0.0), &message, font(14.0), Color32::from_gray(0xee), width, 2);
+            // The right half is the Undo button: a target no finger misses.
+            re.clicked().then(|| re.interact_pointer_pos().is_some_and(|p| p.x > r.center().x))
+        });
+        match tapped.inner {
+            Some(true) if undo => self.undo(),
+            Some(_) => self.toast = None,
+            None => {}
+        }
+    }
+
+    fn dialogs(&mut self, ui: &mut Ui) {
+        let button = |ui: &mut Ui, s: &str| -> Response {
+            ui.add(egui::Button::new(egui::RichText::new(s).font(font(15.0))).min_size(vec2(96.0, 44.0)))
+        };
+        let dialog = egui::Frame::popup(ui.style()).inner_margin(18.0);
+        if let Some(item) = self.confirm_delete {
+            let modal = egui::Modal::new(Id::unique("confirm")).frame(dialog).show(ui.ctx(), |ui| {
+                ui.set_width(250.0);
+                ui.label(egui::RichText::new(self.doc.name(item).unwrap_or_default()).font(FontId::new(16.0, medium())));
+                ui.add_space(6.0);
+                ui.label(egui::RichText::new(self.t(Msg::DeleteGroup)).font(font(15.0)));
+                ui.add_space(14.0);
+                ui.horizontal(|ui| {
+                    let cancel = button(ui, self.t(Msg::Cancel)).clicked();
+                    let delete = button(ui, self.t(Msg::Delete)).clicked();
+                    (cancel, delete)
+                })
+                .inner
+            });
+            let (cancel, delete) = modal.inner;
+            if cancel || delete || modal.should_close() {
+                self.confirm_delete = None;
+            }
+            if delete {
+                self.delete(ui.ctx(), item);
+            }
+        }
+        if let Some(TextBox { title, mut text, fresh }) = self.text_box.take() {
+            let modal = egui::Modal::new(Id::unique("text")).frame(dialog).show(ui.ctx(), |ui| {
+                ui.set_width(270.0);
+                ui.label(egui::RichText::new(title).font(FontId::new(16.0, medium())));
+                ui.add_space(8.0);
+                let edit = ui.add(egui::TextEdit::singleline(&mut text).font(font(16.0)).desired_width(f32::INFINITY));
+                if fresh {
+                    edit.request_focus();
+                }
+                let enter = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    let cancel = button(ui, self.t(Msg::Cancel)).clicked();
+                    let ok = button(ui, self.t(Msg::Ok)).clicked();
+                    (cancel, ok || enter)
+                })
+                .inner
+            });
+            let (cancel, ok) = modal.inner;
+            if ok {
+                self.answer(Some(text));
+            } else if cancel || modal.should_close() {
+                self.answer(None);
+            } else {
+                self.text_box = Some(TextBox { title, text, fresh: false });
+            }
+        }
+    }
+}
+
+fn status_name(s: Status, lang: Lang) -> &'static str {
+    match s {
+        Status::Active => Msg::Active,
+        Status::Ideas => Msg::Ideas,
+        Status::Backlog => Msg::Backlog,
+    }
+    .text(lang)
+}
+
+/// The same symbols as the buttons that move a task there.
+fn status_icon(s: Status) -> Icon {
+    match s {
+        Status::Active => Icon::Play,
+        Status::Ideas => Icon::Record,
+        Status::Backlog => Icon::Stop,
+    }
+}
+
+fn triangle(ui: &Ui, c: Pos2, open: bool, color: Color32) {
+    let points = if open {
+        vec![c + vec2(-6.0, -3.5), c + vec2(6.0, -3.5), c + vec2(0.0, 4.5)]
+    } else {
+        vec![c + vec2(-3.5, -6.0), c + vec2(4.5, 0.0), c + vec2(-3.5, 6.0)]
+    };
+    ui.painter().add(Shape::convex_polygon(points, color, Stroke::NONE));
+}
+
+fn checkbox(ui: &Ui, c: Pos2, on: bool, edge: Color32) {
+    let b = Rect::from_center_size(c, Vec2::splat(18.0));
+    if on {
+        ui.painter().rect_filled(b, 4.0, ACCENT);
+        let points = vec![c + vec2(-4.5, 0.5), c + vec2(-1.5, 3.5), c + vec2(4.5, -3.5)];
+        ui.painter().add(Shape::line(points, Stroke::new(2.0, Color32::WHITE)));
+    } else {
+        ui.painter().rect_stroke(b, 4.0, Stroke::new(1.5, edge), StrokeKind::Inside);
+    }
+}

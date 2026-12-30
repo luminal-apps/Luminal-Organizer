@@ -1,0 +1,100 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Lang {
+    En,
+    Ru,
+}
+
+impl Lang {
+    /// From a code such as `ru` or `en-GB`; English for every language without a translation.
+    pub fn from_code(code: &str) -> Lang {
+        if code.to_ascii_lowercase().starts_with("ru") { Lang::Ru } else { Lang::En }
+    }
+}
+
+macro_rules! messages {
+    ($($id:ident: $en:literal, $ru:literal;)*) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum Msg { $($id),* }
+        impl Msg {
+            pub fn text(self, lang: Lang) -> &'static str {
+                match (self, lang) { $((Msg::$id, Lang::En) => $en, (Msg::$id, Lang::Ru) => $ru),* }
+            }
+        }
+    };
+}
+
+messages! {
+    Navigator: "Navigator", "Навигатор";
+    Actions: "Actions", "Операции";
+    Info: "Info", "Инфо";
+    Settings: "Settings", "Настройки";
+    Active: "Active", "Активные";
+    Ideas: "Ideas", "Идеи";
+    Backlog: "Backlog", "Бэклог";
+    GroupWork: "Work", "Работа";
+    GroupLife: "Life", "Жизнь";
+    GroupHobby: "Hobby", "Хобби";
+    SampleClub: "Go to English club", "Сходить в английский клуб";
+    SampleCafe: "Go to mental cafe", "Сходить в ментальное кафе";
+    SampleDinner: "Dinner", "Ужин";
+    CanvasSoon: "Canvas preview: coming later", "Холст: появится позже";
+    InfoSoon: "Nothing here yet", "Здесь пока пусто";
+    PropertiesSoon: "Item preferences: coming later", "Параметры элемента появятся позже";
+    Theme: "Color theme", "Цветовая тема";
+    Language: "Language", "Язык";
+    LanguageSystem: "Phone language", "Язык телефона";
+    NewTask: "New task", "Новая задача";
+    NewGroup: "New group", "Новая группа";
+    Rename: "Rename", "Переименовать";
+    ExpandAll: "Expand all", "Развернуть все";
+    CollapseAll: "Collapse all", "Свернуть все";
+    Ok: "OK", "ОК";
+    Cancel: "Cancel", "Отмена";
+    Delete: "Delete", "Удалить";
+    Undo: "Undo", "Вернуть";
+    Deleted: "Deleted", "Удалено";
+    DeleteGroup: "Delete this group and its tasks?", "Удалить группу вместе с задачами?";
+    SelectTask: "Select a task first", "Сначала выберите задачу";
+    SelectStatus: "Select a group or status first", "Сначала выберите группу или статус";
+    CannotDelete: "Statuses can't be deleted", "Статусы нельзя удалить";
+    SaveFailed: "Couldn't save your tasks", "Не удалось сохранить задачи";
+    Recovered: "The task file was unreadable. A copy was kept.", "Файл задач не читается. Его копия сохранена.";
+}
+
+/// "1 task", "2 задачи", "5 задач".
+pub fn task_count(lang: Lang, n: usize) -> String {
+    let word = match lang {
+        Lang::En if n == 1 => "task",
+        Lang::En => "tasks",
+        Lang::Ru => match (n % 10, n % 100) {
+            (_, 11..=14) => "задач",
+            (1, _) => "задача",
+            (2..=4, _) => "задачи",
+            _ => "задач",
+        },
+    };
+    format!("{n} {word}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn russian_counts_agree_with_the_number() {
+        for (n, want) in [
+            (0, "задач"),
+            (1, "задача"),
+            (3, "задачи"),
+            (5, "задач"),
+            (11, "задач"),
+            (12, "задач"),
+            (21, "задача"),
+            (112, "задач"),
+        ] {
+            assert_eq!(task_count(Lang::Ru, n), format!("{n} {want}"));
+        }
+    }
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Own drawing: a play triangle beside three task lines. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M34,38 L34,70 L56,54 Z" android:strokeColor="#378EF0" android:strokeWidth="5" android:strokeLineJoin="round" />
+    <path android:pathData="M60,40 H76 M65,54 H76 M60,68 H76" android:strokeColor="#EEEEEE" android:strokeWidth="5" android:strokeLineCap="round" />
+</vector>

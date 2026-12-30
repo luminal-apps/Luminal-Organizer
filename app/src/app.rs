@@ -1,0 +1,272 @@
+//! The app's state, and everything that changes the tasks.
+use crate::{icons::Icons, platform, theme};
+use eframe::egui::{self, FontData, FontDefinitions, FontFamily, Rect, pos2};
+use luminal_core::{Document, Item, Lang, Msg, Removed, Status, ThemeId, store::Store};
+use std::{path::Path, sync::Arc, time::Duration};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tab {
+    Actions,
+    Info,
+    Settings,
+}
+
+#[derive(Clone, Copy)]
+pub enum Ask {
+    AddTask(u64, Status),
+    AddGroup,
+    Rename(Item),
+}
+
+pub struct Toast {
+    pub text: String,
+    pub undo: Option<Removed>,
+    pub until: f64,
+}
+
+/// The preview's own text box, where the system has none.
+pub struct TextBox {
+    pub title: &'static str,
+    pub text: String,
+    pub fresh: bool,
+}
+
+pub struct App {
+    pub doc: Document,
+    store: Store,
+    /// Saving would destroy a stored file that could not be read.
+    read_only: bool,
+    system_lang: Lang,
+    pub icons: Icons,
+    pub tab: Tab,
+    pub selected: Option<Item>,
+    pub zoom: f32,
+    asked: Option<Ask>,
+    pub text_box: Option<TextBox>,
+    pub confirm_delete: Option<Item>,
+    pub toast: Option<Toast>,
+    pending_toast: Option<Msg>,
+    /// The theme the system bars and egui's own widgets were last set to.
+    shown_theme: Option<ThemeId>,
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext, dir: &Path, system_lang: Lang) -> Self {
+        platform::set_context(&cc.egui_ctx);
+        cc.egui_ctx.set_fonts(fonts());
+        let store = Store::new(dir);
+        let (doc, recovered, read_only) = match store.load(system_lang) {
+            Ok(l) => (l.document, l.recovered, false),
+            Err(e) => {
+                log::error!("reading tasks: {e}");
+                (Document::sample(system_lang), false, true)
+            }
+        };
+        let pending_toast = if read_only { Some(Msg::SaveFailed) } else { recovered.then_some(Msg::Recovered) };
+        App {
+            doc,
+            store,
+            read_only,
+            system_lang,
+            icons: Icons::default(),
+            tab: Tab::Actions,
+            selected: None,
+            zoom: 0.68,
+            asked: None,
+            text_box: None,
+            confirm_delete: None,
+            toast: None,
+            pending_toast,
+            shown_theme: None,
+        }
+    }
+
+    pub fn lang(&self) -> Lang {
+        self.doc.settings.language.unwrap_or(self.system_lang)
+    }
+
+    pub fn t(&self, msg: Msg) -> &'static str {
+        msg.text(self.lang())
+    }
+
+    pub fn theme(&self) -> theme::Theme {
+        theme::theme(self.doc.settings.theme)
+    }
+
+    pub fn save(&mut self) {
+        if self.read_only {
+            self.pending_toast = Some(Msg::SaveFailed);
+        } else if let Err(e) = self.store.save(&self.doc) {
+            log::error!("saving tasks: {e}");
+            self.pending_toast = Some(Msg::SaveFailed);
+        }
+    }
+
+    pub fn say(&mut self, ctx: &egui::Context, msg: Msg, undo: Option<Removed>) {
+        let seconds = if undo.is_some() { 6.0 } else { 3.0 };
+        self.toast = Some(Toast { text: self.t(msg).to_owned(), undo, until: ctx.input(|i| i.time) + seconds });
+    }
+
+    pub fn ask(&mut self, what: Ask) {
+        let (title, initial) = match what {
+            Ask::AddTask(..) => (Msg::NewTask, ""),
+            Ask::AddGroup => (Msg::NewGroup, ""),
+            Ask::Rename(item) => match self.doc.name(item) {
+                Some(name) => (Msg::Rename, name),
+                None => return,
+            },
+        };
+        let (title, initial) = (self.t(title), initial.to_owned());
+        self.asked = Some(what);
+        if !platform::ask_text(title, &initial, self.t(Msg::Ok), self.t(Msg::Cancel)) {
+            self.text_box = Some(TextBox { title, text: initial, fresh: true });
+        }
+    }
+
+    pub fn answer(&mut self, text: Option<String>) {
+        let (Some(asked), Some(text)) = (self.asked.take(), text) else { return };
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if text.is_empty() {
+            return;
+        }
+        match asked {
+            Ask::AddTask(group, status) => self.selected = self.doc.add_task(group, status, &text).map(Item::Task),
+            Ask::AddGroup => self.selected = Some(Item::Group(self.doc.add_group(&text))),
+            Ask::Rename(item) => self.doc.rename(item, &text),
+        }
+        self.save();
+    }
+
+    /// Where a new task goes: the selected status, or the selected group's active tasks.
+    pub fn add_target(&self) -> Option<(u64, Status)> {
+        match self.selected? {
+            Item::Group(g) => Some((g, Status::Active)),
+            Item::List(g, s) => Some((g, s)),
+            Item::Task(t) => self.doc.locate(t).map(|(g, s, _)| (g, s)),
+        }
+    }
+
+    pub fn move_selected(&mut self, ctx: &egui::Context, to: Status) {
+        if let Some(Item::Task(t)) = self.selected {
+            if self.doc.move_task(t, to) {
+                self.save();
+            }
+        } else {
+            self.say(ctx, Msg::SelectTask, None);
+        }
+    }
+
+    pub fn delete_selected(&mut self, ctx: &egui::Context) {
+        match self.selected {
+            None => self.say(ctx, Msg::SelectTask, None),
+            Some(Item::List(..)) => self.say(ctx, Msg::CannotDelete, None),
+            Some(item @ Item::Group(g)) if self.doc.group(g).is_some_and(|g| g.task_count() > 0) => {
+                self.confirm_delete = Some(item);
+            }
+            Some(item) => self.delete(ctx, item),
+        }
+    }
+
+    pub fn delete(&mut self, ctx: &egui::Context, item: Item) {
+        if let Some(removed) = self.doc.remove(item) {
+            self.selected = None;
+            self.save();
+            self.say(ctx, Msg::Deleted, Some(removed));
+        }
+    }
+
+    pub fn undo(&mut self) {
+        if let Some(removed) = self.toast.take().and_then(|t| t.undo)
+            && let Some(item) = self.doc.restore(removed)
+        {
+            self.selected = Some(item);
+            self.save();
+        }
+    }
+
+    pub fn set_theme(&mut self, theme: ThemeId) {
+        self.doc.settings.theme = theme;
+        self.save();
+    }
+
+    pub fn set_language(&mut self, lang: Option<Lang>) {
+        self.doc.settings.language = lang;
+        self.save();
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        if let Some(text) = platform::take_text() {
+            self.answer(text);
+        }
+        if self.selected.is_some_and(|s| !self.doc.exists(s)) {
+            self.selected = None;
+        }
+        if let Some(msg) = self.pending_toast.take() {
+            self.say(&ctx, msg, None);
+        }
+        let now = ctx.input(|i| i.time);
+        match &self.toast {
+            Some(t) if t.until <= now => self.toast = None,
+            Some(t) => ctx.request_repaint_after(Duration::from_secs_f64(t.until - now)),
+            None => {}
+        }
+        if self.shown_theme != Some(self.doc.settings.theme) {
+            self.shown_theme = Some(self.doc.settings.theme);
+            platform::set_light_bars(self.theme().light);
+            ctx.set_visuals(visuals(&self.theme()));
+        }
+        let screen = ui.max_rect();
+        ui.painter().rect_filled(screen, 0.0, self.theme().panel);
+        let ppp = ctx.pixels_per_point();
+        let [l, t, r, b] = platform::insets().map(|v| v as f32 / ppp);
+        let safe = Rect::from_min_max(pos2(screen.left() + l, screen.top() + t), pos2(screen.right() - r, screen.bottom() - b));
+        if safe.width() > 0.0 && safe.height() > 0.0 {
+            self.show(ui, safe);
+        }
+    }
+
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        self.theme().panel.to_normalized_gamma_f32()
+    }
+}
+
+/// The theme for what egui draws itself: menus, dialogs and their buttons.
+fn visuals(th: &theme::Theme) -> egui::Visuals {
+    let mut v = if th.light { egui::Visuals::light() } else { egui::Visuals::dark() };
+    v.override_text_color = Some(th.text);
+    v.window_fill = th.panel;
+    v.panel_fill = th.panel;
+    v.window_stroke = egui::Stroke::new(1.0, th.edge);
+    v.text_edit_bg_color = Some(th.sunken);
+    v.widgets.inactive.weak_bg_fill = th.sunken;
+    v.widgets.hovered.weak_bg_fill = th.selected;
+    v.widgets.active.weak_bg_fill = th.pressed;
+    v.widgets.open.weak_bg_fill = th.selected;
+    v
+}
+
+pub fn medium() -> FontFamily {
+    FontFamily::Name("medium".into())
+}
+
+fn fonts() -> FontDefinitions {
+    let mut f = FontDefinitions::default();
+    let regular: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
+    for (name, bytes) in [
+        ("inter", regular),
+        ("inter-medium", include_bytes!("../assets/fonts/Inter-Medium.ttf")),
+        ("jetbrains", include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf")),
+    ] {
+        f.font_data.insert(name.to_owned(), Arc::new(FontData::from_static(bytes)));
+    }
+    // egui's own fonts stay behind ours, for emoji.
+    let fallback = f.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
+    let chain = |first: &str| std::iter::once(first.to_owned()).chain(fallback.iter().cloned()).collect::<Vec<_>>();
+    f.families.insert(FontFamily::Proportional, chain("inter"));
+    f.families.insert(medium(), chain("inter-medium"));
+    f.families.insert(FontFamily::Monospace, chain("jetbrains"));
+    f
+}
