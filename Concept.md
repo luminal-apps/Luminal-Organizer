@@ -61,6 +61,8 @@ Read as "not implemented yet": the button shows a placeholder for now.
 
 > Group "Actions" and "History" flyout buttons together, so they appear as tabs, and there is not separator between the buttons
 
+> Make the same for info and settings. Also swap them, so the settings button on top of the info, and the tab is on the left
+
 **Workflow**
 
 > I also want to add: you can do commits and branches. And for testing we should use an emulator
