@@ -16,6 +16,7 @@ import android.text.InputType;
 import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -129,7 +130,19 @@ public final class MainActivity extends NativeActivity {
             heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             heading.setPadding(dp(15), dp(10), dp(15), 0);
 
-            EditText edit = new EditText(new ContextThemeWrapper(this, R.style.Dialog));
+            EditText edit = new EditText(new ContextThemeWrapper(this, R.style.Dialog)) {
+                /** One Back closes the box, where Android would only hide the keyboard at first. */
+                @Override
+                public boolean onKeyPreIme(int code, KeyEvent event) {
+                    if (code != KeyEvent.KEYCODE_BACK) {
+                        return super.onKeyPreIme(code, event);
+                    }
+                    if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                        dialog.dismiss();
+                    }
+                    return true;
+                }
+            };
             edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
                     | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
             edit.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);

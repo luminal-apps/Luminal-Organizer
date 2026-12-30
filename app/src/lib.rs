@@ -4,6 +4,7 @@ mod icons;
 mod panels;
 mod platform;
 mod theme;
+mod touch;
 
 pub use app::App;
 

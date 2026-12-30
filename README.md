@@ -18,7 +18,7 @@ Tap an arrow to fold, double-tap a name to rename, and use the checkbox to dim a
 Settings has four interface brightnesses and two languages, English and Russian.
 
 Not made yet: the canvas behind the navigator, the History panel (deleted items), the Info
-panel and item preferences.
+panel and item preferences. These and further plans are in [Roadmap.md](Roadmap.md).
 
 ## Build
 

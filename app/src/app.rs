@@ -240,6 +240,10 @@ impl eframe::App for App {
         }
     }
 
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        crate::touch::repair(&mut raw.events, ctx.pointer_latest_pos());
+    }
+
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         self.theme().panel.to_normalized_gamma_f32()
     }
