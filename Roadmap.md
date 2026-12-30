@@ -29,6 +29,7 @@ are not agreed on.
 - **Reordering tasks**: long press a task, then drag and drop it to its new place.
   - Open question: whether dragging can also move it to another status of its group.
 - **Layers tab**: a new vertical tab for groceries.
+- **Export/Import of the app state**
 
 ## Decided against
 
