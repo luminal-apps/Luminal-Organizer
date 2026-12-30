@@ -308,6 +308,9 @@ impl App {
         };
         if let Some(icon) = icon {
             self.icons.paint(ui.painter(), icon, pos2(x + 30.0, mid), 22.0, color);
+        } else {
+            // Ties the tasks to their status: a line down from its icon, a little past the row at both ends.
+            ui.painter().vline(x + 30.0, r.y_range().expand(5.0), Stroke::new(2.0, th.line));
         }
         x += 48.0;
         let (size, lines) = if icon.is_some() { (16.0, 1) } else { (15.0, 2) };
