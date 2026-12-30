@@ -1,7 +1,7 @@
 //! The app's state, and everything that changes the tasks.
 use crate::{icons::Icons, platform, theme};
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily, Rect, pos2};
-use luminal_core::{Document, Item, Lang, Msg, Removed, Status, ThemeId, store::Store};
+use organizer_core::{Document, Item, Lang, Msg, Removed, Status, ThemeId, store::Store};
 use std::{path::Path, sync::Arc, time::Duration};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -111,14 +111,14 @@ mod sys {
 
     // SAFETY (both): the names match `MainActivity`'s native methods and no other symbol.
     #[unsafe(no_mangle)]
-    extern "system" fn Java_app_luminal_organizer_MainActivity_onText(mut env: JNIEnv, _: JClass, text: JString) {
+    extern "system" fn Java_io_github_luminal_1apps_organizer_MainActivity_onText(mut env: JNIEnv, _: JClass, text: JString) {
         let text = if text.is_null() { None } else { env.get_string(&text).ok().map(String::from) };
         inbox().text = Some(text);
         wake();
     }
 
     #[unsafe(no_mangle)]
-    extern "system" fn Java_app_luminal_organizer_MainActivity_onInsets(
+    extern "system" fn Java_io_github_luminal_1apps_organizer_MainActivity_onInsets(
         _: JNIEnv,
         _: JClass,
         left: jint,

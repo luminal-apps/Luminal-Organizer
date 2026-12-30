@@ -1,5 +1,8 @@
 # Luminal Organizer: concept
 
+**Naming:** the app is called "Luminal Organizer". "Luminal" is the author's surname and "Luminal Apps" the GitHub
+organization, so code, folders and identifiers never use "luminal" alone as the app's name.
+
 Layout draft: [`proto organizer.png`](proto%20organizer.png)
 
 ## Original description

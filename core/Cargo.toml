@@ -1,5 +1,5 @@
 [package]
-name = "luminal-core"
+name = "organizer-core"
 description = "Task model, storage and translations. No UI, no platform code."
 version.workspace = true
 edition.workspace = true

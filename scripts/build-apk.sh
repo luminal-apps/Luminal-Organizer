@@ -29,14 +29,14 @@ ABIS=("$@")
 [ ${#ABIS[@]} -gt 0 ] || ABIS=(arm64-v8a armeabi-v7a x86_64)
 targets=()
 for abi in "${ABIS[@]}"; do targets+=(--target "${TRIPLES[$abi]:?unknown processor $abi}"); done
-cargo build --locked --release -p luminal-app --lib "${targets[@]}"
+cargo build --locked --release -p organizer-app --lib "${targets[@]}"
 
 # A new work folder each time, so nothing stale ends up in the APK.
 mkdir -p build
 work=$(mktemp -d "$PWD/build/work.XXXXXX")
 mkdir -p "$work/classes" "$work/apk"
 for abi in "${ABIS[@]}"; do
-    install -D "target/${TRIPLES[$abi]}/release/libluminal.so" "$work/apk/lib/$abi/libluminal.so"
+    install -D "target/${TRIPLES[$abi]}/release/liborganizer.so" "$work/apk/lib/$abi/liborganizer.so"
 done
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 IFS=. read -r major minor patch <<<"$version"

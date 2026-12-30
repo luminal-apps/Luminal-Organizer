@@ -7,8 +7,8 @@ use eframe::egui::{
     self, Align2, Color32, FontFamily, FontId, Id, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
     pos2, vec2,
 };
-use luminal_core::i18n::task_count;
-use luminal_core::{Item, Lang, Msg, Status};
+use organizer_core::i18n::task_count;
+use organizer_core::{Item, Lang, Msg, Status};
 
 const ROW: f32 = 44.0;
 const TAB: f32 = 38.0;

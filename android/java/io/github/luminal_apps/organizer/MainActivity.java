@@ -1,4 +1,4 @@
-package app.luminal.organizer;
+package io.github.luminal_apps.organizer;
 
 import android.app.AlertDialog;
 import android.app.NativeActivity;
@@ -22,7 +22,7 @@ import android.widget.FrameLayout;
 public final class MainActivity extends NativeActivity {
     static {
         // NativeActivity opens the library itself; this makes the native methods below findable.
-        System.loadLibrary("luminal");
+        System.loadLibrary("organizer");
     }
 
     /** The entered text, or null when cancelled. */

@@ -10,8 +10,8 @@ pub use app::App;
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)] // SAFETY: android-activity looks up this name; nothing else defines it.
 fn android_main(app: winit::platform::android::activity::AndroidApp) {
-    use luminal_core::Lang;
-    android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("luminal"));
+    use organizer_core::Lang;
+    android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info).with_tag("organizer"));
     std::panic::set_hook(Box::new(|info| log::error!("{info}")));
     platform::set_app(app.clone());
     let lang = Lang::from_code(&app.config().language().unwrap_or_default());

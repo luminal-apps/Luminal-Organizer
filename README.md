@@ -29,7 +29,7 @@ Android SDK (build-tools, platform 36) and NDK.
 export ANDROID_HOME=… ANDROID_NDK_HOME=…
 scripts/build-apk.sh              # build/luminal-organizer.apk
 cargo test                        # task logic and storage
-cargo run -p luminal-app          # preview in a desktop window
+cargo run -p organizer-app          # preview in a desktop window
 ```
 
 The APK is signed with Android's debug key unless `KEYSTORE`, `KEYSTORE_PASS` and `KEY_ALIAS` are set.

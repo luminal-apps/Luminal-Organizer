@@ -1,6 +1,6 @@
 //! The four interface brightnesses. Colours are from craft-libs' `pro`, `artcraft` and `pro-light-gray` themes.
 use eframe::egui::Color32;
-use luminal_core::ThemeId;
+use organizer_core::ThemeId;
 
 #[derive(Clone, Copy)]
 pub struct Theme {

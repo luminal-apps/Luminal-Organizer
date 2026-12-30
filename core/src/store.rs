@@ -77,7 +77,7 @@ mod tests {
     struct Dir(PathBuf);
     impl Dir {
         fn new(name: &str) -> Self {
-            let p = std::env::temp_dir().join(format!("luminal-test-{}-{name}", std::process::id()));
+            let p = std::env::temp_dir().join(format!("luminal-organizer-test-{}-{name}", std::process::id()));
             fs::create_dir_all(&p).unwrap();
             Dir(p)
         }

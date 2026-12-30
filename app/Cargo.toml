@@ -1,5 +1,5 @@
 [package]
-name = "luminal-app"
+name = "organizer-app"
 description = "Luminal Organizer's interface: an Android library and a desktop preview."
 version.workspace = true
 edition.workspace = true
@@ -7,15 +7,15 @@ license.workspace = true
 rust-version.workspace = true
 
 [lib]
-name = "luminal"
+name = "organizer"
 crate-type = ["cdylib", "rlib"]
 
 [[bin]]
-name = "luminal-desktop"
+name = "organizer-desktop"
 path = "src/main.rs"
 
 [dependencies]
-luminal-core = { path = "../core" }
+organizer-core = { path = "../core" }
 log = "0.4"
 # SVG icons are rasterised at the screen's exact pixel size.
 resvg = { version = "0.47", default-features = false }
