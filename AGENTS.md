@@ -36,7 +36,8 @@ Luminal Organizer is a task organizer for Android phones with the look of an ima
 ## Things that are easy to break
 
 - **Text entry is a native Android field** (`MainActivity.askText`), because egui can't work with Android keyboards well.
-  The Java box and `App::dialog` in `panels.rs` draw the same design: change both. The colour array has the same order
+  "Task adjustments" is a window of its own (`MainActivity.adjustTask`, `App::task_dialog`). The Java boxes and
+  `App::dialog` in `panels.rs` draw the same design: change both. The colour array has the same order
   in `platform.rs` and in Java.
 - **JNI names:** the `Java_io_github_luminal_1apps_organizer_…` functions must match the Java package, class and method.
 - **Back:** winit takes the key, so `App::back` handles it. The text box handles its own. `enableOnBackInvokedCallback`

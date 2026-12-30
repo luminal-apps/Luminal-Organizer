@@ -19,6 +19,18 @@ struct Inbox {
     import: Option<Option<Vec<u8>>>,
 }
 
+/// What "Task adjustments" says.
+#[cfg_attr(not(target_os = "android"), expect(dead_code, reason = "the preview draws its own window"))]
+pub struct TaskTexts {
+    pub title: &'static str,
+    pub name: &'static str,
+    pub date: &'static str,
+    /// Stands in the inactive date field.
+    pub date_value: &'static str,
+    pub save: &'static str,
+    pub cancel: &'static str,
+}
+
 static INBOX: Mutex<Inbox> = Mutex::new(Inbox { text: None, insets: [0; 4], export_to: None, exported: None, import: None });
 static CTX: OnceLock<Context> = OnceLock::new();
 
@@ -53,10 +65,13 @@ pub fn insets() -> [i32; 4] {
 
 #[cfg(not(target_os = "android"))]
 mod sys {
-    use super::{Theme, inbox};
+    use super::{TaskTexts, Theme, inbox};
 
     /// False: there is no native text box here.
-    pub fn ask_text(_theme: &Theme, _title: &str, _initial: &str, _ok: &str, _cancel: &str) -> bool {
+    pub fn ask_text(_theme: &Theme, _title: &str, _caption: &str, _initial: &str, _ok: &str, _cancel: &str) -> bool {
+        false
+    }
+    pub fn adjust_task(_theme: &Theme, _texts: &TaskTexts, _name: &str) -> bool {
         false
     }
     pub fn set_light_bars(_light: bool) {}
@@ -79,7 +94,7 @@ mod sys {
 
 #[cfg(target_os = "android")]
 mod sys {
-    use super::{CTX, Theme, inbox};
+    use super::{CTX, TaskTexts, Theme, inbox};
     use crate::theme::BUTTON;
     use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
     use jni::sys::{jboolean, jint};
@@ -111,21 +126,30 @@ mod sys {
         result.is_ok()
     }
 
-    pub fn ask_text(theme: &Theme, title: &str, initial: &str, ok: &str, cancel: &str) -> bool {
+    pub fn ask_text(theme: &Theme, title: &str, caption: &str, initial: &str, ok: &str, cancel: &str) -> bool {
+        open_box("askText", theme, &[title, caption, initial, ok, cancel])
+    }
+
+    pub fn adjust_task(theme: &Theme, t: &TaskTexts, name: &str) -> bool {
+        open_box("adjustTask", theme, &[t.title, t.name, name, t.date, t.date_value, t.save, t.cancel])
+    }
+
+    /// Calls a method of `MainActivity` that takes these texts, then the colours.
+    fn open_box(method: &str, theme: &Theme, texts: &[&str]) -> bool {
         with_activity(|env, activity| {
             let mut args = Vec::new();
-            for s in [title, initial, ok, cancel] {
+            for s in texts {
                 args.push(env.new_string(s)?);
             }
-            // In the order `MainActivity.askText` reads them.
+            // In the order `MainActivity` reads them.
             let colors = [theme.panel, theme.sunken, theme.edge, theme.pressed, theme.text, BUTTON]
                 .map(|c| jint::from_be_bytes([0xff, c.r(), c.g(), c.b()]));
             let array = env.new_int_array(colors.len() as jint)?;
             env.set_int_array_region(&array, 0, &colors)?;
             let mut args: Vec<JValue> = args.iter().map(|s| JValue::Object(s)).collect();
             args.push(JValue::Object(&array));
-            let string = "Ljava/lang/String;";
-            env.call_method(activity, "askText", format!("({string}{string}{string}{string}[I)V"), &args)?;
+            let signature = format!("({}[I)V", "Ljava/lang/String;".repeat(texts.len()));
+            env.call_method(activity, method, signature, &args)?;
             Ok(())
         })
     }

@@ -29,6 +29,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.io.ByteArrayOutputStream;
@@ -137,95 +138,156 @@ public final class MainActivity extends NativeActivity {
      * Called from Rust: a text box drawn like the app's own dialogs (`App::dialog`) around a native
      * text field, so every keyboard and language works.
      *
+     * @param caption written above the field; may be empty
      * @param colors panel, sunken, edge, pressed, text, main button
      */
-    void askText(String title, String initial, String ok, String cancel, int[] colors) {
+    void askText(String title, String caption, String initial, String ok, String cancel, int[] colors) {
         runOnUiThread(() -> {
             if (isFinishing() || (dialog != null && dialog.isShowing())) {
                 return;
             }
-            int panel = colors[0], sunken = colors[1], edge = colors[2];
-            int pressed = colors[3], ink = colors[4], main = colors[5];
-            Typeface regular = Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf");
-            Typeface medium = Typeface.createFromAsset(getAssets(), "Inter-Medium.ttf");
-
-            TextView heading = label(title, 16, medium, ink);
-            heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            heading.setPadding(dp(15), dp(10), dp(15), 0);
-
-            EditText edit = new EditText(new ContextThemeWrapper(this, R.style.Dialog)) {
-                /** One Back closes the box, where Android would only hide the keyboard at first. */
-                @Override
-                public boolean onKeyPreIme(int code, KeyEvent event) {
-                    if (code != KeyEvent.KEYCODE_BACK) {
-                        return super.onKeyPreIme(code, event);
-                    }
-                    if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
-                        dialog.dismiss();
-                    }
-                    return true;
-                }
-            };
-            edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                    | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
-            edit.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-            edit.setFilters(new InputFilter[] {new InputFilter.LengthFilter(500)});
-            edit.setTypeface(regular);
-            edit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            edit.setTextColor(ink);
-            edit.setBackground(box(sunken, edge));
-            edit.setPadding(dp(10), 0, dp(10), 0);
-            if (Build.VERSION.SDK_INT >= 29) {
-                GradientDrawable cursor = new GradientDrawable();
-                cursor.setColor(ink);
-                cursor.setSize(dp(2), 0);
-                edit.setTextCursorDrawable(cursor);
+            LinearLayout content = dialogContent(title, colors);
+            if (!caption.isEmpty()) {
+                addCaption(content, caption, colors);
             }
-            edit.setText(initial);
-            edit.setSelection(edit.length());
-
-            TextView no = button(cancel, regular, ink, box(panel, edge), box(pressed, edge));
-            TextView yes = button(ok, regular, Color.WHITE, box(main, main), box(pressed, main));
-            LinearLayout buttons = new LinearLayout(this);
-            buttons.setGravity(Gravity.END);
-            LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(104), dp(40));
-            size.setMarginStart(dp(8));
-            buttons.addView(no, size);
-            buttons.addView(yes, size);
-
-            LinearLayout content = new LinearLayout(this);
-            content.setOrientation(LinearLayout.VERTICAL);
-            content.setBackground(box(panel, edge));
-            content.setPadding(dp(1), dp(1), dp(1), dp(1));
-            content.addView(heading, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
-            LinearLayout.LayoutParams field = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
-            field.setMargins(dp(15), dp(12), dp(15), dp(16));
-            content.addView(edit, field);
-            LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40));
-            row.setMargins(dp(15), 0, dp(15), dp(14));
-            content.addView(buttons, row);
-
-            boolean[] accepted = {false};
-            Dialog box = new Dialog(this, R.style.Dialog);
-            dialog = box;
-            box.setContentView(content);
-            // A stray tap must not throw away what was typed; Back and Cancel do.
-            box.setCanceledOnTouchOutside(false);
-            box.setOnDismissListener(d -> onText(accepted[0] ? edit.getText().toString() : null));
-            no.setOnClickListener(view -> box.dismiss());
-            yes.setOnClickListener(view -> {
-                accepted[0] = true;
-                box.dismiss();
-            });
-            edit.setOnEditorActionListener((view, action, event) -> yes.performClick());
-            Window window = box.getWindow();
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.setLayout(dp(300), WindowManager.LayoutParams.WRAP_CONTENT);
-            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
-                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-            box.show();
-            edit.requestFocus();
+            EditText edit = textField(initial, colors);
+            addField(content, edit, caption.isEmpty() ? 12 : 6);
+            showDialog(content, edit, ok, cancel, colors);
         });
+    }
+
+    /**
+     * Called from Rust: "Task adjustments", the same as `App::task_dialog`. The date is a placeholder.
+     *
+     * @param colors as in askText
+     */
+    void adjustTask(String title, String nameCaption, String name, String dateCaption, String date,
+            String save, String cancel, int[] colors) {
+        runOnUiThread(() -> {
+            if (isFinishing() || (dialog != null && dialog.isShowing())) {
+                return;
+            }
+            LinearLayout content = dialogContent(title, colors);
+            addCaption(content, nameCaption, colors);
+            EditText edit = textField(name, colors);
+            addField(content, edit, 6);
+
+            addCaption(content, dateCaption, colors).setAlpha(0.5f);
+            TextView inactive = label(date, 16, Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf"), colors[4]);
+            inactive.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            inactive.setPadding(dp(10), 0, dp(10), 0);
+            inactive.setBackground(box(Color.TRANSPARENT, colors[2]));
+            inactive.setAlpha(0.5f);
+            inactive.setEnabled(false);
+            addField(content, inactive, 6);
+            showDialog(content, edit, save, cancel, colors);
+        });
+    }
+
+    /** The inside of a dialog, with its title. */
+    private LinearLayout dialogContent(String title, int[] colors) {
+        TextView heading = label(title, 16, Typeface.createFromAsset(getAssets(), "Inter-Medium.ttf"), colors[4]);
+        heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        heading.setPadding(dp(15), dp(10), dp(15), 0);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(1), dp(1), dp(1), dp(1));
+        content.addView(heading, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
+        return content;
+    }
+
+    /** The name of a field, above it. */
+    private TextView addCaption(LinearLayout content, String text, int[] colors) {
+        TextView caption = label(text, 14, Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf"), colors[4]);
+        caption.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(18));
+        line.setMargins(dp(15), dp(12), dp(15), 0);
+        content.addView(caption, line);
+        return caption;
+    }
+
+    private void addField(LinearLayout content, View field, int above) {
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
+        size.setMargins(dp(15), dp(above), dp(15), 0);
+        content.addView(field, size);
+    }
+
+    private EditText textField(String initial, int[] colors) {
+        int sunken = colors[1], edge = colors[2], ink = colors[4];
+        EditText edit = new EditText(new ContextThemeWrapper(this, R.style.Dialog)) {
+            /** One Back closes the box, where Android would only hide the keyboard at first. */
+            @Override
+            public boolean onKeyPreIme(int code, KeyEvent event) {
+                if (code != KeyEvent.KEYCODE_BACK) {
+                    return super.onKeyPreIme(code, event);
+                }
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
+                    dialog.dismiss();
+                }
+                return true;
+            }
+        };
+        edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
+        edit.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        edit.setFilters(new InputFilter[] {new InputFilter.LengthFilter(500)});
+        edit.setTypeface(Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf"));
+        edit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        edit.setTextColor(ink);
+        edit.setBackground(box(sunken, edge));
+        edit.setPadding(dp(10), 0, dp(10), 0);
+        if (Build.VERSION.SDK_INT >= 29) {
+            GradientDrawable cursor = new GradientDrawable();
+            cursor.setColor(ink);
+            cursor.setSize(dp(2), 0);
+            edit.setTextCursorDrawable(cursor);
+        }
+        edit.setText(initial);
+        edit.setSelection(edit.length());
+        return edit;
+    }
+
+    /** Adds the buttons and shows the dialog. The text of `edit` is the answer. */
+    private void showDialog(LinearLayout content, EditText edit, String ok, String cancel, int[] colors) {
+        int panel = colors[0], edge = colors[2], pressed = colors[3], ink = colors[4], main = colors[5];
+        Typeface regular = Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf");
+        TextView no = button(cancel, regular, ink, box(panel, edge), box(pressed, edge));
+        TextView yes = button(ok, regular, Color.WHITE, box(main, main), box(pressed, main));
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.END);
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(104), dp(40));
+        size.setMarginStart(dp(8));
+        buttons.addView(no, size);
+        buttons.addView(yes, size);
+        LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40));
+        row.setMargins(dp(15), dp(16), dp(15), dp(14));
+        content.addView(buttons, row);
+
+        // On a phone held sideways the keyboard leaves less room than the dialog needs.
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackground(box(panel, edge));
+        scroll.addView(content);
+
+        boolean[] accepted = {false};
+        Dialog box = new Dialog(this, R.style.Dialog);
+        dialog = box;
+        box.setContentView(scroll);
+        // A stray tap must not throw away what was typed; Back and Cancel do.
+        box.setCanceledOnTouchOutside(false);
+        box.setOnDismissListener(d -> onText(accepted[0] ? edit.getText().toString() : null));
+        no.setOnClickListener(view -> box.dismiss());
+        yes.setOnClickListener(view -> {
+            accepted[0] = true;
+            box.dismiss();
+        });
+        edit.setOnEditorActionListener((view, action, event) -> yes.performClick());
+        Window window = box.getWindow();
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        window.setLayout(dp(300), WindowManager.LayoutParams.WRAP_CONTENT);
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        box.show();
+        edit.requestFocus();
     }
 
     /** Called from Rust. The system's file picker gives access to the picked file only, so no permission is needed. */

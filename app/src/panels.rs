@@ -1,5 +1,5 @@
 //! Drawing. Each panel gets a rectangle and paints itself in it, sized for fingers.
-use crate::app::{App, Ask, Tab, TextBox, medium};
+use crate::app::{App, Ask, Tab, TaskBox, TextBox, medium};
 use crate::icons::Icon;
 use crate::platform;
 use crate::theme::{self, ACCENT, BUTTON, VIEW_FRAME};
@@ -219,12 +219,6 @@ impl App {
             ui.spacing_mut().button_padding = vec2(14.0, 12.0);
             ui.set_min_width(180.0);
             let item = |ui: &mut Ui, s: &str| ui.button(egui::RichText::new(s).font(font(15.0))).clicked();
-            let named = self.selected.filter(|s| !matches!(s, Item::List(..)));
-            if let Some(selected) = named
-                && item(ui, self.t(Msg::Rename))
-            {
-                self.ask(Ask::Rename(selected));
-            }
             for (msg, open) in [(Msg::ExpandAll, true), (Msg::CollapseAll, false)] {
                 if item(ui, self.t(msg)) {
                     self.doc.set_all_open(open);
@@ -323,16 +317,20 @@ impl App {
         if check.clicked() {
             self.doc.toggle_dimmed(item);
             self.save();
-        } else if row.double_clicked() && !matches!(item, Item::List(..)) {
-            self.selected = Some(item);
-            self.ask(Ask::Rename(item));
         } else if row.clicked() {
             let on_arrow = row.interact_pointer_pos().is_some_and(|p| p.x < r.left() + 50.0 + indent + 20.0);
-            if open.is_some() && on_arrow {
+            let double = row.double_clicked();
+            if open.is_none() || !on_arrow {
+                self.selected = Some(item);
+            }
+            // The arrow folds on every tap, the rest of the row on a double tap.
+            if open.is_some() && (on_arrow || double) {
                 self.doc.toggle_open(item);
                 self.save();
-            } else {
-                self.selected = Some(item);
+            } else if let Item::Task(id) = item
+                && double
+            {
+                self.ask(Ask::AdjustTask(id));
             }
         }
     }
@@ -362,7 +360,7 @@ impl App {
                 Icon::Stop | Icon::Record | Icon::Play => from.is_some() && from != target,
                 Icon::Plus => self.selected.is_some(),
                 Icon::Trash => filled || matches!(self.selected, Some(Item::Group(_))),
-                Icon::Properties => false,
+                Icon::Properties => matches!(self.selected, Some(Item::Group(_) | Item::Task(_))),
                 _ => true,
             };
             if !self.tool(ui, b, Id::unique(("tool", i)), icon, live) {
@@ -376,7 +374,7 @@ impl App {
                     None => self.say(&ctx, Msg::SelectStatus, None),
                 },
                 (Icon::Trash, _) => self.delete_selected(&ctx),
-                _ => self.say(&ctx, Msg::PropertiesSoon, None),
+                _ => self.adjust_selected(&ctx),
             }
         }
     }
@@ -636,24 +634,65 @@ impl App {
                 self.confirm_import = Some(doc);
             }
         }
-        if let Some(TextBox { title, text: mut value, fresh }) = self.text_box.take() {
-            let (enter, cancel, ok) = self.dialog(ui, "text", title, self.t(Msg::Ok), |ui| {
-                let edit = egui::TextEdit::singleline(&mut value).font(font(16.0)).margin(10.0).desired_width(f32::INFINITY);
-                let edit = ui.add(edit);
-                if fresh {
-                    edit.request_focus();
+        if let Some(TextBox { title, caption, ok: main, text: mut value, fresh }) = self.text_box.take() {
+            let color = self.theme().text;
+            let (enter, cancel, ok) = self.dialog(ui, "text", title, main, |ui| {
+                if !caption.is_empty() {
+                    field_caption(ui, caption, color);
                 }
-                edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                text_field(ui, &mut value, fresh)
             });
             if ok || enter {
                 self.answer(Some(value));
             } else if cancel {
                 self.answer(None);
             } else {
-                self.text_box = Some(TextBox { title, text: value, fresh: false });
+                self.text_box = Some(TextBox { title, caption, ok: main, text: value, fresh: false });
             }
         }
+        self.task_dialog(ui);
     }
+
+    /// "Task adjustments" of the preview. `MainActivity.adjustTask` draws the same in Java.
+    fn task_dialog(&mut self, ui: &Ui) {
+        let Some(TaskBox { mut name, fresh }) = self.task_box.take() else { return };
+        let th = self.theme();
+        let (enter, cancel, save) = self.dialog(ui, "task", self.t(Msg::TaskAdjustments), self.t(Msg::Save), |ui| {
+            field_caption(ui, self.t(Msg::Name), th.text);
+            let enter = text_field(ui, &mut name, fresh);
+            ui.add_space(12.0);
+            // Placeholder: tasks have no date yet.
+            field_caption(ui, self.t(Msg::DateTime), th.text.gamma_multiply(0.5));
+            let (r, _) = ui.allocate_exact_size(vec2(268.0, 40.0), Sense::hover());
+            ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, th.edge.gamma_multiply(0.5)), StrokeKind::Inside);
+            let at = r.left_center() + vec2(10.0, 0.0);
+            label(ui, at, self.t(Msg::ComingLater), font(16.0), th.text.gamma_multiply(0.5), 248.0, 1);
+            enter
+        });
+        if save || enter {
+            self.answer(Some(name));
+        } else if cancel {
+            self.answer(None);
+        } else {
+            self.task_box = Some(TaskBox { name, fresh: false });
+        }
+    }
+}
+
+/// The name of a field in a dialog, above it.
+fn field_caption(ui: &mut Ui, s: &str, color: Color32) {
+    let (r, _) = ui.allocate_exact_size(vec2(268.0, 24.0), Sense::hover());
+    label(ui, pos2(r.left(), r.top() + 9.0), s, font(14.0), color, r.width(), 1);
+}
+
+/// The text field of a dialog, focused when `fresh`. True when Enter was pressed in it.
+fn text_field(ui: &mut Ui, value: &mut String, fresh: bool) -> bool {
+    let edit = egui::TextEdit::singleline(value).font(font(16.0)).margin(10.0).desired_width(f32::INFINITY);
+    let edit = ui.add(edit);
+    if fresh {
+        edit.request_focus();
+    }
+    edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
 }
 
 fn tab_name(tab: Tab) -> Msg {

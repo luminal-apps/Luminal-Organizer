@@ -24,9 +24,10 @@ bottom work on the selected row:
 | Folder | New group |
 | Plus | New task in the selected status |
 | Bin | Delete a task, a group, or all tasks of a status, with Undo |
-| Half-filled circle | Item preferences (not made yet) |
+| Half-filled circle | Adjustments: rename the selected group or task (a task's date and time: not made yet) |
 
-Tap an arrow to fold, double-tap a name to rename, and use the checkbox to dim a row and all in it.
+Tap an arrow or double-tap a group or status to fold it, double-tap a task for its adjustments, and use the
+checkbox to dim a row and all in it.
 Settings has four interface brightnesses and two languages, English and Russian. Info has Export and Import:
 all tasks and settings as one JSON file, for a backup or another phone. Import replaces what is in the app.
 
@@ -34,7 +35,7 @@ History lists the deleted tasks, also those of deleted groups, with the latest o
 in its group and status, with Undo. The bin deletes the checked ones for good, without asking, and the frame
 checks or unchecks all.
 
-Not made yet: the canvas behind the navigator and item preferences. These and further plans are in [Roadmap.md](Roadmap.md).
+Not made yet: the canvas behind the navigator and the date and time of tasks. These and further plans are in [Roadmap.md](Roadmap.md).
 
 ## Build
 

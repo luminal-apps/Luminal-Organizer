@@ -9,8 +9,8 @@ are not agreed on.
   shows a miniature, and the red frame the visible part.
   - *Suggested:* tapping the Navigator opens the canvas full screen, and Back returns to the panels.
   - *Suggested:* a rectangle shows the task's title, in a colour for its group.
-- **Item preferences** (the half-filled circle, "adjustment layer"): a window with the settings of the selected item.
-  - **Date and time of a task** are set here.
+- **Date and time of a task**: an inactive field in "Task adjustments" (the half-filled circle, "adjustment layer", or a
+  double tap on the task).
 - **Info tab**: has Export and Import; what else goes there is not decided.
 
 ## New features

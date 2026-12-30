@@ -20,7 +20,8 @@ pub enum Tab {
 pub enum Ask {
     AddTask(u64, Status),
     AddGroup,
-    Rename(Item),
+    AdjustGroup(u64),
+    AdjustTask(u64),
 }
 
 /// What the Undo of a message takes back.
@@ -39,7 +40,16 @@ pub struct Toast {
 /// The preview's own text box, where the system has none.
 pub struct TextBox {
     pub title: &'static str,
+    /// What is written above the field; may be empty.
+    pub caption: &'static str,
+    pub ok: &'static str,
     pub text: String,
+    pub fresh: bool,
+}
+
+/// The preview's own "Task adjustments". On Android it is `MainActivity.adjustTask`.
+pub struct TaskBox {
+    pub name: String,
     pub fresh: bool,
 }
 
@@ -57,6 +67,7 @@ pub struct App {
     pub zoom: f32,
     asked: Option<Ask>,
     pub text_box: Option<TextBox>,
+    pub task_box: Option<TaskBox>,
     pub confirm_delete: Option<Item>,
     /// A file read for an import, waiting for a yes.
     pub confirm_import: Option<Document>,
@@ -91,6 +102,7 @@ impl App {
             zoom: 0.68,
             asked: None,
             text_box: None,
+            task_box: None,
             confirm_delete: None,
             confirm_import: None,
             toast: None,
@@ -181,18 +193,36 @@ impl App {
     }
 
     pub fn ask(&mut self, what: Ask) {
-        let (title, initial) = match what {
-            Ask::AddTask(..) => (Msg::NewTask, ""),
-            Ask::AddGroup => (Msg::NewGroup, ""),
-            Ask::Rename(item) => match self.doc.name(item) {
-                Some(name) => (Msg::Rename, name),
+        let (title, caption, initial, ok) = match what {
+            Ask::AddTask(..) => (Msg::NewTask, "", "", Msg::Ok),
+            Ask::AddGroup => (Msg::NewGroup, "", "", Msg::Ok),
+            Ask::AdjustGroup(id) => match self.doc.group(id) {
+                Some(g) => (Msg::GroupAdjustments, self.t(Msg::Name), g.name.as_str(), Msg::Save),
                 None => return,
             },
+            Ask::AdjustTask(id) => return self.adjust_task(id),
         };
-        let (title, initial) = (self.t(title), initial.to_owned());
+        let (title, ok, initial) = (self.t(title), self.t(ok), initial.to_owned());
         self.asked = Some(what);
-        if !platform::ask_text(&self.theme(), title, &initial, self.t(Msg::Ok), self.t(Msg::Cancel)) {
-            self.text_box = Some(TextBox { title, text: initial, fresh: true });
+        if !platform::ask_text(&self.theme(), title, caption, &initial, ok, self.t(Msg::Cancel)) {
+            self.text_box = Some(TextBox { title, caption, ok, text: initial, fresh: true });
+        }
+    }
+
+    /// Opens "Task adjustments", a window of its own: it will have more than a name.
+    fn adjust_task(&mut self, id: u64) {
+        let Some(name) = self.doc.task(id).map(|t| t.title.clone()) else { return };
+        self.asked = Some(Ask::AdjustTask(id));
+        let texts = platform::TaskTexts {
+            title: self.t(Msg::TaskAdjustments),
+            name: self.t(Msg::Name),
+            date: self.t(Msg::DateTime),
+            date_value: self.t(Msg::ComingLater),
+            save: self.t(Msg::Save),
+            cancel: self.t(Msg::Cancel),
+        };
+        if !platform::adjust_task(&self.theme(), &texts, &name) {
+            self.task_box = Some(TaskBox { name, fresh: true });
         }
     }
 
@@ -205,7 +235,8 @@ impl App {
         match asked {
             Ask::AddTask(group, status) => self.selected = self.doc.add_task(group, status, &text).map(Item::Task),
             Ask::AddGroup => self.selected = Some(Item::Group(self.doc.add_group(&text))),
-            Ask::Rename(item) => self.doc.rename(item, &text),
+            Ask::AdjustGroup(id) => self.doc.rename(Item::Group(id), &text),
+            Ask::AdjustTask(id) => self.doc.rename(Item::Task(id), &text),
         }
         self.save();
     }
@@ -236,6 +267,15 @@ impl App {
                 }
             }
             _ => self.say(ctx, Msg::SelectTask, None),
+        }
+    }
+
+    /// The half-filled circle: the settings of the selected group or task.
+    pub fn adjust_selected(&mut self, ctx: &egui::Context) {
+        match self.selected {
+            Some(Item::Group(id)) => self.ask(Ask::AdjustGroup(id)),
+            Some(Item::Task(id)) => self.ask(Ask::AdjustTask(id)),
+            _ => self.say(ctx, Msg::SelectGroupOrTask, None),
         }
     }
 
