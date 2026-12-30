@@ -50,6 +50,8 @@ Luminal Organizer is a task organizer for Android phones with the look of an ima
 
 ## Updating the README screenshot
 
+Update only if the user asks
+
 `docs/screenshot.png` shows the four themes side by side. Take it again when the main screen changes visibly:
 
 1. Start a throwaway Android 13 emulator (see "Before committing"), 1080 × 2340, and install the current APK. Never use
