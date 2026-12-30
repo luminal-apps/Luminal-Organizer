@@ -148,6 +148,14 @@ mod tests {
     }
 
     #[test]
+    fn a_file_from_when_statuses_could_be_folded_is_read() {
+        let text = r#"{"version":1,"next_id":3,"groups":[{"id":1,"name":"A","open":true,"ideas":{"open":false,"dimmed":true,"tasks":[{"id":2,"title":"x"}]}}]}"#;
+        let d = parse(text.as_bytes()).unwrap();
+        assert!(d.groups[0].open && d.groups[0].ideas.dimmed);
+        assert_eq!(d.task(2).unwrap().title, "x");
+    }
+
+    #[test]
     fn ids_stay_unique_when_the_file_has_a_low_counter() {
         let text = r#"{"version":1,"next_id":1,"groups":[{"id":4,"name":"A","ideas":{"tasks":[{"id":9,"title":"x"}]}}]}"#;
         let mut d = parse(text.as_bytes()).unwrap();

@@ -239,9 +239,7 @@ impl App {
             for s in Status::ALL {
                 let list = g.list(s);
                 rows.push((Item::List(g.id, s), g.dimmed || list.dimmed));
-                if list.open {
-                    rows.extend(list.tasks.iter().map(|t| (Item::Task(t.id), g.dimmed || list.dimmed || t.dimmed)));
-                }
+                rows.extend(list.tasks.iter().map(|t| (Item::Task(t.id), g.dimmed || list.dimmed || t.dimmed)));
             }
         }
         ui.scope_builder(UiBuilder::new().max_rect(r), |ui| {
@@ -272,7 +270,7 @@ impl App {
             Item::List(id, s) => {
                 let Some(g) = self.doc.group(id) else { return };
                 let l = g.list(s);
-                (status_name(s, lang).to_owned(), l.dimmed, Some(l.tasks.len()), Some(l.open), 22.0)
+                (status_name(s, lang).to_owned(), l.dimmed, Some(l.tasks.len()), None, 22.0)
             }
             Item::Task(id) => {
                 let Some(t) = self.doc.task(id) else { return };
@@ -298,21 +296,22 @@ impl App {
             ui.painter().galley(pos2(right, mid - g.size().y / 2.0), g, muted);
             right -= 8.0;
         }
+        // Only groups fold.
         if let Some(open) = open {
             triangle(ui, pos2(x + 6.0, mid), open, color);
-            let icon = match (item, open) {
-                (Item::Group(_), true) => Icon::FolderOpen,
-                (Item::Group(_), false) => Icon::Folder,
-                (Item::List(_, s), _) => status_icon(s),
-                (Item::Task(_), _) => return,
-            };
-            self.icons.paint(ui.painter(), icon, pos2(x + 30.0, mid), 22.0, color);
-            x += 48.0;
-            label(ui, pos2(x, mid), &name, font(16.0), color, right - x, 1);
-        } else {
-            x += 48.0;
-            label(ui, pos2(x, mid), &name, font(15.0), color, right - x, 2);
         }
+        let icon = match item {
+            Item::Group(_) if open == Some(true) => Some(Icon::FolderOpen),
+            Item::Group(_) => Some(Icon::Folder),
+            Item::List(_, s) => Some(status_icon(s)),
+            Item::Task(_) => None,
+        };
+        if let Some(icon) = icon {
+            self.icons.paint(ui.painter(), icon, pos2(x + 30.0, mid), 22.0, color);
+        }
+        x += 48.0;
+        let (size, lines) = if icon.is_some() { (16.0, 1) } else { (15.0, 2) };
+        label(ui, pos2(x, mid), &name, font(size), color, right - x, lines);
 
         if check.clicked() {
             self.doc.toggle_dimmed(item);
@@ -324,13 +323,13 @@ impl App {
                 self.selected = Some(item);
             }
             // The arrow folds on every tap, the rest of the row on a double tap.
-            if open.is_some() && (on_arrow || double) {
-                self.doc.toggle_open(item);
-                self.save();
-            } else if let Item::Task(id) = item
-                && double
-            {
-                self.ask(Ask::AdjustTask(id));
+            match item {
+                Item::Group(id) if on_arrow || double => {
+                    self.doc.toggle_open(id);
+                    self.save();
+                }
+                Item::Task(id) if double => self.ask(Ask::AdjustTask(id)),
+                _ => {}
             }
         }
     }

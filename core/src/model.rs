@@ -26,7 +26,6 @@ pub struct Task {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct List {
-    pub open: bool,
     pub dimmed: bool,
     pub tasks: Vec<Task>,
 }
@@ -251,19 +250,18 @@ impl Document {
     }
 
     fn push_group(&mut self, id: u64, name: &str) {
-        let open = || List { open: true, ..List::default() };
         self.groups.push(Group {
             id,
             name: name.to_owned(),
             open: true,
             dimmed: false,
-            active: open(),
-            ideas: open(),
-            backlog: open(),
+            active: List::default(),
+            ideas: List::default(),
+            backlog: List::default(),
         });
     }
 
-    /// Adds a task at the end of a list and unfolds the way to it.
+    /// Adds a task at the end of a list and unfolds its group.
     pub fn add_task(&mut self, group: u64, status: Status, title: &str) -> Option<u64> {
         self.group(group)?;
         let id = self.new_id();
@@ -274,9 +272,7 @@ impl Document {
     fn push(&mut self, group: u64, status: Status, task: Task) {
         if let Some(g) = self.group_mut(group) {
             g.open = true;
-            let list = g.list_mut(status);
-            list.open = true;
-            list.tasks.push(task);
+            g.list_mut(status).tasks.push(task);
         }
     }
 
@@ -309,10 +305,8 @@ impl Document {
         let Some(g) = self.group_mut(moved.group) else { return false };
         let back: Vec<Task> = g.list_mut(moved.to).tasks.extract_if(.., |t| moved.tasks.contains(&t.id)).collect();
         let found = !back.is_empty();
-        let list = g.list_mut(moved.from);
-        list.open |= found;
         // The status was empty after the move, so what it has now is newer.
-        list.tasks.splice(0..0, back);
+        g.list_mut(moved.from).tasks.splice(0..0, back);
         found
     }
 
@@ -356,29 +350,16 @@ impl Document {
         }
     }
 
-    pub fn toggle_open(&mut self, item: Item) {
-        match item {
-            Item::Group(g) => {
-                if let Some(g) = self.group_mut(g) {
-                    g.open = !g.open;
-                }
-            }
-            Item::List(g, s) => {
-                if let Some(g) = self.group_mut(g) {
-                    let list = g.list_mut(s);
-                    list.open = !list.open;
-                }
-            }
-            Item::Task(_) => {}
+    /// Folds or unfolds a group. Statuses are always unfolded.
+    pub fn toggle_open(&mut self, group: u64) {
+        if let Some(g) = self.group_mut(group) {
+            g.open = !g.open;
         }
     }
 
     pub fn set_all_open(&mut self, open: bool) {
         for g in &mut self.groups {
             g.open = open;
-            for s in Status::ALL {
-                g.list_mut(s).open = open;
-            }
         }
     }
 
@@ -457,7 +438,7 @@ impl Document {
         }
     }
 
-    /// Moves a task from the history back to its group and status, and unfolds the way to it.
+    /// Moves a task from the history back to its group and status, and unfolds the group.
     /// A group that is gone is made again, so that its other tasks can follow.
     pub fn restore_deleted(&mut self, task: u64) -> Option<Restored> {
         let index = self.history.iter().position(|d| d.task.id == task)?;
@@ -502,14 +483,14 @@ mod tests {
     }
 
     #[test]
-    fn moving_keeps_the_task_and_its_mark_and_unfolds_the_target() {
+    fn moving_keeps_the_task_and_its_mark_and_unfolds_the_group() {
         let (mut d, g, t) = doc();
         d.toggle_dimmed(Item::Task(t));
         d.set_all_open(false);
         assert!(d.move_task(t, Status::Active));
         assert_eq!(d.locate(t).map(|l| (l.0, l.1)), Some((g, Status::Active)));
         assert!(d.task(t).unwrap().dimmed);
-        assert!(d.group(g).unwrap().open && d.group(g).unwrap().active.open);
+        assert!(d.group(g).unwrap().open);
         assert!(d.group(g).unwrap().backlog.tasks.is_empty());
         assert!(!d.move_task(t, Status::Active));
     }
@@ -550,7 +531,7 @@ mod tests {
         assert_eq!(d.restore_deleted(t).map(|r| r.task), Some(t));
         assert_eq!(d.locate(t), Some((g, Status::Backlog, 0)));
         assert!(d.task(t).unwrap().dimmed);
-        assert!(d.group(g).unwrap().open && d.group(g).unwrap().backlog.open);
+        assert!(d.group(g).unwrap().open);
         assert!(d.history.is_empty());
         assert_eq!(d.restore_deleted(t), None);
     }

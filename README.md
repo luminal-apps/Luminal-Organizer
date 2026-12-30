@@ -26,7 +26,7 @@ bottom work on the selected row:
 | Bin | Delete a task, a group, or all tasks of a status, with Undo |
 | Half-filled circle | Adjustments: rename the selected group or task (a task's date and time: not made yet) |
 
-Tap an arrow or double-tap a group or status to fold it, double-tap a task for its adjustments, and use the
+Tap an arrow or double-tap a group to fold it, double-tap a task for its adjustments, and use the
 checkbox to dim a row and all in it.
 Settings has four interface brightnesses and two languages, English and Russian. Info has Export and Import:
 all tasks and settings as one JSON file, for a backup or another phone. Import replaces what is in the app.
