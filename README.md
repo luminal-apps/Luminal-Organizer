@@ -1,4 +1,4 @@
-# Luminal Organizer
+# <img src="docs/icon.png" width="30" align="absmiddle" alt=""> Luminal Organizer
 
 A task organizer for Android phones that looks like an image editor's panels, written in Rust.
 
