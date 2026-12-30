@@ -10,7 +10,7 @@ are not agreed on.
   - *Suggested:* tapping the Navigator opens the canvas full screen, and Back returns to the panels.
   - Colour coding tasks in Active and in the canvas
 - **Date and time of a task**: an inactive field in "Task adjustments" (the half-filled circle, "adjustment layer", or a
-  double tap on the task).
+  double tap on the task). Native Android date time picker
 - **Info tab**: has Export and Import; what else goes there is not decided.
 
 ## New features
