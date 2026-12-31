@@ -26,6 +26,7 @@ macro_rules! messages {
 }
 
 messages! {
+    AppName: "Luminal Organizer", "Luminal Organizer";
     Navigator: "Navigator", "Навигатор";
     Actions: "Actions", "Операции";
     History: "History", "История";

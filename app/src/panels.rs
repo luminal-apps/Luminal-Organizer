@@ -480,6 +480,9 @@ impl App {
                         run(self);
                     }
                 }
+                let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
+                let version = format!("{} v{}", self.t(Msg::AppName), env!("CARGO_PKG_VERSION"));
+                label(ui, row.left_center(), &version, font(14.0), self.theme().muted, row.width(), 1);
             });
         });
     }
