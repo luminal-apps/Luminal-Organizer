@@ -640,16 +640,25 @@ impl App {
         });
     }
 
-    /// One of several choices in a panel. True when tapped and not the current one yet.
+    /// One of several choices in a panel, with PhotoCraft's radio button (craft-libs' `Radio` in its comfortable
+    /// size). True when tapped and not the current one yet.
     fn choice(&self, ui: &mut Ui, name: &str, current: bool) -> bool {
+        const SIDE: f32 = 18.0;
+        const EDGE: f32 = 1.5;
         let th = self.theme();
         let (row, re) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-        let c = pos2(row.left() + 12.0, row.center().y);
-        ui.painter().circle_stroke(c, 9.0, Stroke::new(1.5, if current { ACCENT } else { th.edge }));
+        let c = pos2(row.left() + SIDE / 2.0, row.center().y);
+        let pressed = re.is_pointer_button_down_on();
         if current {
-            ui.painter().circle_filled(c, 5.0, ACCENT);
+            ui.painter().circle_filled(c, SIDE / 2.0, ACCENT);
+            ui.painter().circle_filled(c, SIDE * 0.25, Color32::WHITE);
+        } else {
+            // The ring stays inside the button's size.
+            let (fill, edge) = if pressed { (th.pressed, th.muted) } else { (th.field, th.faint) };
+            ui.painter().circle(c, (SIDE - EDGE) / 2.0, fill, Stroke::new(EDGE, edge));
         }
-        label(ui, pos2(row.left() + 34.0, c.y), name, font(16.0), th.text, row.width() - 34.0, 1);
+        let left = SIDE + 13.0;
+        label(ui, pos2(row.left() + left, c.y), name, font(16.0), th.text, row.width() - left, 1);
         re.clicked() && !current
     }
 
