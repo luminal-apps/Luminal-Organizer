@@ -166,8 +166,8 @@ mod sys {
             // In the order `MainActivity` reads them.
             let colors = [
                 theme.panel,
-                theme.sunken,
-                theme.edge,
+                theme.field,
+                theme.field_edge,
                 theme.pressed,
                 theme.text,
                 BUTTON,
@@ -176,6 +176,8 @@ mod sys {
                 theme.border,
                 theme.button_edge,
                 CLOSE,
+                theme.focus,
+                theme.faint,
             ]
             .map(|c| jint::from_be_bytes([0xff, c.r(), c.g(), c.b()]));
             let array = env.new_int_array(colors.len() as jint)?;

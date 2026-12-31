@@ -168,8 +168,8 @@ public final class MainActivity extends NativeActivity {
      * text field, so every keyboard and language works.
      *
      * @param caption written above the field; may be empty
-     * @param colors panel, sunken, edge, pressed, text, main button, the same pressed, title strip,
-     *         dialog's edge, Cancel's edge, cross pressed
+     * @param colors panel, field, field's edge, pressed, text, main button, the same pressed, title strip,
+     *         dialog's edge, Cancel's edge, cross pressed, focused field's edge, empty field's text
      */
     void askText(String title, String caption, String initial, String ok, String cancel, int[] colors) {
         runOnUiThread(() -> {
@@ -206,7 +206,7 @@ public final class MainActivity extends NativeActivity {
             addField(content, edit, 6);
 
             addCaption(content, dateCaption, colors);
-            int sunken = colors[1], edge = colors[2], pressed = colors[3], ink = colors[4];
+            int fill = colors[1], edge = colors[2], pressed = colors[3], ink = colors[4];
             Typeface regular = Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf");
             TextView date = label("", 16, regular, ink);
             date.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
@@ -215,10 +215,10 @@ public final class MainActivity extends NativeActivity {
             clear.setImageResource(R.drawable.ic_clear);
             clear.setColorFilter(ink);
             clear.setScaleType(ImageView.ScaleType.CENTER);
-            clear.setBackground(states(box(Color.TRANSPARENT, Color.TRANSPARENT), box(pressed, edge)));
+            clear.setBackground(states(box(Color.TRANSPARENT, Color.TRANSPARENT, 6), box(pressed, edge, 6)));
             clear.setContentDescription(clearDate);
             LinearLayout field = new LinearLayout(this);
-            field.setBackground(states(box(sunken, edge), box(pressed, edge)));
+            field.setBackground(states(box(fill, edge, 6), box(pressed, edge, 6)));
             field.addView(date, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
             field.addView(clear, new LinearLayout.LayoutParams(dp(44), LinearLayout.LayoutParams.MATCH_PARENT));
             addField(content, field, 6);
@@ -226,6 +226,7 @@ public final class MainActivity extends NativeActivity {
             String[] chosen = {when};
             Runnable show = () -> {
                 boolean none = chosen[0].isEmpty();
+                date.setTextColor(none ? colors[12] : ink);
                 date.setText(none ? noDate : dateText(chosen[0], language, hours24));
                 clear.setVisibility(none ? View.GONE : View.VISIBLE);
             };
@@ -330,7 +331,7 @@ public final class MainActivity extends NativeActivity {
     }
 
     private EditText textField(String initial, int[] colors) {
-        int sunken = colors[1], edge = colors[2], ink = colors[4];
+        int fill = colors[1], edge = colors[2], ink = colors[4];
         EditText edit = new EditText(new ContextThemeWrapper(this, R.style.Dialog)) {
             /** One Back closes the box, where Android would only hide the keyboard at first. */
             @Override
@@ -351,7 +352,10 @@ public final class MainActivity extends NativeActivity {
         edit.setTypeface(Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf"));
         edit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         edit.setTextColor(ink);
-        edit.setBackground(box(sunken, edge));
+        StateListDrawable background = new StateListDrawable();
+        background.addState(new int[] {android.R.attr.state_focused}, box(fill, colors[11], 6));
+        background.addState(new int[0], box(fill, edge, 6));
+        edit.setBackground(background);
         edit.setPadding(dp(10), 0, dp(10), 0);
         if (Build.VERSION.SDK_INT >= 29) {
             GradientDrawable cursor = new GradientDrawable();
@@ -506,10 +510,6 @@ public final class MainActivity extends NativeActivity {
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
-    }
-
-    private GradientDrawable box(int fill, int edge) {
-        return box(fill, edge, 3);
     }
 
     private GradientDrawable box(int fill, int edge, int radius) {

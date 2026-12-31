@@ -513,7 +513,6 @@ fn visuals(th: &theme::Theme) -> egui::Visuals {
     v.window_fill = th.panel;
     v.panel_fill = th.panel;
     v.window_stroke = egui::Stroke::new(1.0, th.edge);
-    v.text_edit_bg_color = Some(th.sunken);
     v.widgets.inactive.weak_bg_fill = th.sunken;
     v.widgets.hovered.weak_bg_fill = th.selected;
     v.widgets.active.weak_bg_fill = th.pressed;

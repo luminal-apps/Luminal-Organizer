@@ -159,10 +159,13 @@ impl App {
 
         let mid = controls.center().y - 2.0;
         let field = Rect::from_min_size(pos2(controls.left() + 8.0, mid - 15.0), vec2(82.0, 30.0));
-        ui.painter().rect(field, 4.0, th.sunken, Stroke::new(1.0, th.edge), StrokeKind::Inside);
-        let percent = format!("{:.0} %", self.zoom * 100.0);
+        ui.painter().rect(field, 6.0, th.field, Stroke::new(1.0, th.field_edge), StrokeKind::Inside);
+        let percent = format!("{:.0}", self.zoom * 100.0);
         let mono = FontId::new(14.0, FontFamily::Monospace);
-        ui.painter().text(field.center(), Align2::CENTER_CENTER, percent, mono, th.text);
+        // The number in the middle of what the unit leaves.
+        let unit = ui.painter().text(field.right_center() - vec2(8.0, 0.0), Align2::RIGHT_CENTER, "%", font(13.0), th.faint);
+        let number = field.with_max_x(unit.left());
+        ui.painter().text(number.center(), Align2::CENTER_CENTER, percent, mono, th.text);
         let minus = Rect::from_center_size(pos2(field.right() + 24.0, mid), Vec2::splat(44.0));
         let plus = Rect::from_center_size(pos2(controls.right() - 24.0, mid), Vec2::splat(44.0));
         for (rect, name, factor) in [(minus, "zoom-out", 1.0 / 1.25), (plus, "zoom-in", 1.25)] {
@@ -789,12 +792,12 @@ impl App {
             }
         }
         if let Some(TextBox { title, caption, ok: main, text: mut value, fresh }) = self.text_box.take() {
-            let color = self.theme().text;
+            let th = self.theme();
             let (enter, cancel, ok) = self.dialog(ui, "text", title, main, |ui| {
                 if !caption.is_empty() {
-                    field_caption(ui, caption, color);
+                    field_caption(ui, caption, th.text);
                 }
-                text_field(ui, &mut value, fresh)
+                text_field(ui, &th, &mut value, fresh)
             });
             if ok || enter {
                 self.answer(Some(value));
@@ -814,10 +817,10 @@ impl App {
         let th = self.theme();
         let (enter, cancel, save) = self.dialog(ui, "task", self.t(Msg::TaskAdjustments), self.t(Msg::Save), |ui| {
             field_caption(ui, self.t(Msg::Name), th.text);
-            let enter = text_field(ui, &mut name, false);
+            let enter = text_field(ui, &th, &mut name, false);
             ui.add_space(12.0);
             field_caption(ui, self.t(Msg::DateTime), th.text);
-            text_field(ui, &mut when, false) || enter
+            text_field(ui, &th, &mut when, false) || enter
         });
         let typed = when.trim();
         let date = if typed.is_empty() { Some(None) } else { typed.parse::<DateTime>().ok().map(Some) };
@@ -837,9 +840,21 @@ fn field_caption(ui: &mut Ui, s: &str, color: Color32) {
 }
 
 /// The text field of a dialog, focused when `fresh`. True when Enter was pressed in it.
-fn text_field(ui: &mut Ui, value: &mut String, fresh: bool) -> bool {
+fn text_field(ui: &mut Ui, th: &theme::Theme, value: &mut String, fresh: bool) -> bool {
     let edit = egui::TextEdit::singleline(value).font(font(16.0)).margin(10.0).desired_width(f32::INFINITY);
-    let edit = ui.add(edit);
+    let edit = ui
+        .scope(|ui| {
+            let v = ui.visuals_mut();
+            v.text_edit_bg_color = Some(th.field);
+            v.selection = egui::style::Selection { bg_fill: theme::SELECTION, stroke: Stroke::new(1.0, th.focus) };
+            for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active] {
+                w.bg_stroke = Stroke::new(1.0, th.field_edge);
+                w.corner_radius = 6.0.into();
+                w.expansion = 0.0;
+            }
+            ui.add(edit)
+        })
+        .inner;
     if fresh {
         edit.request_focus();
     }

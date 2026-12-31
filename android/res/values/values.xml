@@ -13,7 +13,7 @@
     <style name="Dialog" parent="@android:style/Theme.DeviceDefault.Dialog.NoActionBar">
         <item name="android:colorAccent">#378EF0</item>
         <item name="android:colorControlActivated">#378EF0</item>
-        <item name="android:textColorHighlight">#66378EF0</item>
+        <item name="android:textColorHighlight">#46378EF0</item>
     </style>
     <!-- Android's date and time pickers, with the app's accent. -->
     <style name="PickerDark" parent="@android:style/Theme.DeviceDefault.Dialog.Alert">
