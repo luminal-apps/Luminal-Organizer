@@ -3,6 +3,7 @@
     <string name="app_name">Luminal Organizer</string>
     <!-- Under the icon, where the full name is too long. -->
     <string name="launcher_name">Organizer</string>
+    <item name="close" type="id" />
     <color name="panel">#535353</color>
     <color name="icon">#001E36</color>
     <style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar">

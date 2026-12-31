@@ -114,7 +114,7 @@ mod sys {
 #[cfg(target_os = "android")]
 mod sys {
     use super::{CTX, TaskTexts, Theme, inbox};
-    use crate::theme::BUTTON;
+    use crate::theme::{BUTTON, CLOSE};
     use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
     use jni::sys::{jboolean, jint, jstring};
     use jni::{JNIEnv, JavaVM};
@@ -164,8 +164,20 @@ mod sys {
                 args.push(env.new_string(s)?);
             }
             // In the order `MainActivity` reads them.
-            let colors = [theme.panel, theme.sunken, theme.edge, theme.pressed, theme.text, BUTTON]
-                .map(|c| jint::from_be_bytes([0xff, c.r(), c.g(), c.b()]));
+            let colors = [
+                theme.panel,
+                theme.sunken,
+                theme.edge,
+                theme.pressed,
+                theme.text,
+                BUTTON,
+                theme.main_pressed,
+                theme.title,
+                theme.border,
+                theme.button_edge,
+                CLOSE,
+            ]
+            .map(|c| jint::from_be_bytes([0xff, c.r(), c.g(), c.b()]));
             let array = env.new_int_array(colors.len() as jint)?;
             env.set_int_array_region(&array, 0, &colors)?;
             let mut args: Vec<JValue> = args.iter().map(|s| JValue::Object(s)).collect();

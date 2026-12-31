@@ -7,6 +7,7 @@ import android.app.TimePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
@@ -21,6 +22,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.text.InputFilter;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
@@ -166,7 +168,8 @@ public final class MainActivity extends NativeActivity {
      * text field, so every keyboard and language works.
      *
      * @param caption written above the field; may be empty
-     * @param colors panel, sunken, edge, pressed, text, main button
+     * @param colors panel, sunken, edge, pressed, text, main button, the same pressed, title strip,
+     *         dialog's edge, Cancel's edge, cross pressed
      */
     void askText(String title, String caption, String initial, String ok, String cancel, int[] colors) {
         runOnUiThread(() -> {
@@ -178,7 +181,7 @@ public final class MainActivity extends NativeActivity {
                 addCaption(content, caption, colors);
             }
             EditText edit = textField(initial, colors);
-            addField(content, edit, caption.isEmpty() ? 12 : 6);
+            addField(content, edit, caption.isEmpty() ? 16 : 6);
             showDialog(content, edit, ok, cancel, colors, MainActivity::onText);
         });
     }
@@ -276,16 +279,38 @@ public final class MainActivity extends NativeActivity {
         return context;
     }
 
-    /** The inside of a dialog, with its title. */
+    /** The inside of a dialog, with its title and the cross in the strip on top. */
     private LinearLayout dialogContent(String title, int[] colors) {
-        TextView heading = label(title, 16, Typeface.createFromAsset(getAssets(), "Inter-Medium.ttf"), colors[4]);
+        TextView heading = label(title, 17, Typeface.createFromAsset(getAssets(), "Inter-SemiBold.ttf"), colors[4]);
         heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        heading.setPadding(dp(15), dp(10), dp(15), 0);
+        heading.setPadding(dp(13), 0, 0, 0);
+        heading.setSingleLine();
+        heading.setEllipsize(TextUtils.TruncateAt.END);
+        ImageView cross = new ImageView(this);
+        cross.setId(R.id.close);
+        cross.setImageResource(R.drawable.ic_close);
+        cross.setImageTintList(new ColorStateList(
+                new int[][] {{android.R.attr.state_pressed}, {}}, new int[] {Color.WHITE, colors[4]}));
+        cross.setScaleType(ImageView.ScaleType.CENTER);
+        cross.setBackground(states(new ColorDrawable(Color.TRANSPARENT), topCorners(colors[10], 0, 7)));
+        LinearLayout strip = new LinearLayout(this);
+        strip.setBackground(topCorners(colors[7], 7, 7));
+        strip.addView(heading, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        strip.addView(cross, new LinearLayout.LayoutParams(dp(44), LinearLayout.LayoutParams.MATCH_PARENT));
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
+        // The dialog's edge.
         content.setPadding(dp(1), dp(1), dp(1), dp(1));
-        content.addView(heading, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
+        content.addView(strip, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40)));
         return content;
+    }
+
+    private GradientDrawable topCorners(int fill, int left, int right) {
+        float l = dp(left), r = dp(right);
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadii(new float[] {l, l, r, r, 0, 0, 0, 0});
+        return shape;
     }
 
     /** The name of a field, above it. */
@@ -342,23 +367,23 @@ public final class MainActivity extends NativeActivity {
     /** Adds the buttons and shows the dialog. The answer is the text of `edit`, or null when cancelled. */
     private void showDialog(LinearLayout content, EditText edit, String ok, String cancel, int[] colors,
             Consumer<String> answer) {
-        int panel = colors[0], edge = colors[2], pressed = colors[3], ink = colors[4], main = colors[5];
+        int panel = colors[0], pressed = colors[3], ink = colors[4], main = colors[5], mainPressed = colors[6];
+        int border = colors[8], edge = colors[9];
         Typeface regular = Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf");
-        TextView no = button(cancel, regular, ink, box(panel, edge), box(pressed, edge));
-        TextView yes = button(ok, regular, Color.WHITE, box(main, main), box(pressed, main));
+        TextView no = button(cancel, regular, ink, box(panel, edge, 20), box(pressed, edge, 20));
+        TextView yes = button(ok, regular, Color.WHITE, box(main, main, 20), box(mainPressed, mainPressed, 20));
         LinearLayout buttons = new LinearLayout(this);
         buttons.setGravity(Gravity.END);
         LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(104), dp(40));
-        size.setMarginStart(dp(8));
+        size.setMarginStart(dp(6));
         buttons.addView(no, size);
         buttons.addView(yes, size);
         LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40));
-        row.setMargins(dp(15), dp(16), dp(15), dp(14));
+        row.setMargins(dp(15), dp(16), dp(15), dp(15));
         content.addView(buttons, row);
 
         // On a phone held sideways the keyboard leaves less room than the dialog needs.
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackground(box(panel, edge));
         scroll.addView(content);
 
         boolean[] accepted = {false};
@@ -369,13 +394,16 @@ public final class MainActivity extends NativeActivity {
         box.setCanceledOnTouchOutside(false);
         box.setOnDismissListener(d -> answer.accept(accepted[0] ? edit.getText().toString() : null));
         no.setOnClickListener(view -> box.dismiss());
+        content.findViewById(R.id.close).setOnClickListener(view -> box.dismiss());
+        content.findViewById(R.id.close).setContentDescription(cancel);
         yes.setOnClickListener(view -> {
             accepted[0] = true;
             box.dismiss();
         });
         edit.setOnEditorActionListener((view, action, event) -> yes.performClick());
         Window window = box.getWindow();
-        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        // As the window's own background it casts Android's shadow.
+        window.setBackgroundDrawable(box(panel, border, 8));
         window.setLayout(dp(300), WindowManager.LayoutParams.WRAP_CONTENT);
         // A new name is typed right away. One that is there already may be only looked at: no keyboard until a tap.
         boolean typing = edit.length() == 0;
@@ -481,10 +509,14 @@ public final class MainActivity extends NativeActivity {
     }
 
     private GradientDrawable box(int fill, int edge) {
+        return box(fill, edge, 3);
+    }
+
+    private GradientDrawable box(int fill, int edge, int radius) {
         GradientDrawable box = new GradientDrawable();
         box.setColor(fill);
         box.setStroke(dp(1), edge);
-        box.setCornerRadius(dp(3));
+        box.setCornerRadius(dp(radius));
         return box;
     }
 

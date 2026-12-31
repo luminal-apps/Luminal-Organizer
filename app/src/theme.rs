@@ -13,17 +13,29 @@ pub struct Theme {
     pub pressed: Color32,
     pub text: Color32,
     pub muted: Color32,
+    /// The strip behind a dialog's title.
+    pub title: Color32,
+    /// The edge of a dialog.
+    pub border: Color32,
+    /// The outline of a dialog's Cancel button.
+    pub button_edge: Color32,
+    pub main_pressed: Color32,
+    /// How dark the shadow of a dialog is.
+    pub shadow: u8,
     pub light: bool,
 }
 
 pub const ACCENT: Color32 = Color32::from_rgb(0x37, 0x8e, 0xf0);
 /// The main button of a dialog: dark enough for white text.
-pub const BUTTON: Color32 = Color32::from_rgb(0x14, 0x73, 0xe6);
+pub const BUTTON: Color32 = Color32::from_rgb(0x1b, 0x77, 0xd7);
+/// The cross of a dialog while it is pressed.
+pub const CLOSE: Color32 = Color32::from_rgb(0xc4, 0x2b, 0x1c);
 pub const VIEW_FRAME: Color32 = Color32::from_rgb(0xff, 0x50, 0x50);
 pub const ALL: [ThemeId; 4] = [ThemeId::Dark, ThemeId::MediumGray, ThemeId::LightGray, ThemeId::Light];
 
 pub fn theme(id: ThemeId) -> Theme {
     let g = Color32::from_gray;
+    let (dark_blue, light_blue) = (Color32::from_rgb(0x00, 0x5a, 0xac), Color32::from_rgb(0x00, 0x55, 0xa3));
     match id {
         ThemeId::Dark => Theme {
             panel: g(0x32),
@@ -34,6 +46,11 @@ pub fn theme(id: ThemeId) -> Theme {
             pressed: g(0x4e),
             text: g(0xde),
             muted: g(0xbf),
+            title: g(0x3c),
+            border: g(0x1e),
+            button_edge: g(0xd5),
+            main_pressed: dark_blue,
+            shadow: 0x96,
             light: false,
         },
         ThemeId::MediumGray => Theme {
@@ -45,6 +62,11 @@ pub fn theme(id: ThemeId) -> Theme {
             pressed: g(0x70),
             text: g(0xee),
             muted: g(0xdf),
+            title: g(0x5e),
+            border: g(0x42),
+            button_edge: g(0xdf),
+            main_pressed: dark_blue,
+            shadow: 0x96,
             light: false,
         },
         ThemeId::LightGray => Theme {
@@ -56,6 +78,11 @@ pub fn theme(id: ThemeId) -> Theme {
             pressed: g(0xaa),
             text: g(0x14),
             muted: g(0x2e),
+            title: g(0xbd),
+            border: g(0xa0),
+            button_edge: g(0x2e),
+            main_pressed: light_blue,
+            shadow: 0x46,
             light: true,
         },
         ThemeId::Light => Theme {
@@ -67,6 +94,11 @@ pub fn theme(id: ThemeId) -> Theme {
             pressed: g(0xce),
             text: g(0x14),
             muted: g(0x40),
+            title: g(0xf6),
+            border: g(0xd6),
+            button_edge: g(0x40),
+            main_pressed: light_blue,
+            shadow: 0x32,
             light: true,
         },
     }

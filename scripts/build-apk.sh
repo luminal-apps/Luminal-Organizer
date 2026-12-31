@@ -42,7 +42,7 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 IFS=. read -r major minor patch <<<"$version"
 "$TOOLS/aapt2" compile --dir android/res -o "$work/res.zip"
 mkdir "$work/assets" "$work/gen"
-cp app/assets/fonts/Inter-*.ttf app/assets/fonts/OFL-Inter.txt "$work/assets/"
+cp app/assets/fonts/Inter-{Regular,SemiBold}.ttf app/assets/fonts/OFL-Inter.txt "$work/assets/"
 "$TOOLS/aapt2" link -o "$work/base.apk" -A "$work/assets" --java "$work/gen" -I "$PLATFORM" --manifest android/AndroidManifest.xml \
     --min-sdk-version $MIN_SDK --target-sdk-version $TARGET_SDK \
     --version-code $((major * 10000 + minor * 100 + patch)) --version-name "$version" "$work/res.zip"

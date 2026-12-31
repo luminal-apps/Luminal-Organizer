@@ -1,9 +1,9 @@
 //! Drawing. Each panel gets a rectangle and paints itself in it, sized for fingers.
-use crate::app::{App, Ask, Tab, TaskBox, TextBox, medium};
+use crate::app::{App, Ask, Tab, TaskBox, TextBox, medium, semibold};
 use crate::drag::{self, Drag, Mark};
 use crate::icons::Icon;
 use crate::platform;
-use crate::theme::{self, ACCENT, BUTTON, VIEW_FRAME};
+use crate::theme::{self, ACCENT, BUTTON, CLOSE, VIEW_FRAME};
 use eframe::egui::emath::GuiRounding;
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
@@ -697,32 +697,48 @@ impl App {
         }
     }
 
-    /// A dialog in the panel colour. `MainActivity.askText` draws the same in Java.
-    /// Returns what the body returned, then whether Cancel or the main button was tapped.
+    /// A dialog like PhotoCraft's (`DialogHeaderLook::Flat` in craft-libs), with buttons sized for fingers.
+    /// `MainActivity.showDialog` draws the same in Java.
+    /// Returns what the body returned, then whether Cancel (or the cross) or the main button was tapped.
     fn dialog<R>(&self, ui: &Ui, id: &str, title: &str, main: &str, body: impl FnOnce(&mut Ui) -> R) -> (R, bool, bool) {
         let th = self.theme();
-        let frame = egui::Frame::NONE.fill(th.panel).stroke(Stroke::new(1.0, th.edge)).corner_radius(4.0);
+        let shadow = egui::Shadow { offset: [0, 10], blur: 32, spread: 0, color: Color32::from_black_alpha(th.shadow) };
+        let frame = egui::Frame::NONE.fill(th.panel).stroke(Stroke::new(1.0, th.border)).corner_radius(8.0).shadow(shadow);
         let modal = egui::Modal::new(Id::unique(id)).frame(frame).show(ui.ctx(), |ui| {
             ui.set_width(300.0);
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             let (bar, _) = ui.allocate_exact_size(vec2(300.0, TITLE), Sense::hover());
-            label(ui, bar.left_center() + vec2(16.0, 5.0), title, FontId::new(16.0, medium()), th.text, 268.0, 1);
+            // Inside the edge, so with a smaller radius.
+            let top = egui::CornerRadius { nw: 7, ne: 7, sw: 0, se: 0 };
+            ui.painter().rect_filled(bar, top, th.title);
+            label(ui, bar.left_center() + vec2(13.0, 0.0), title, FontId::new(17.0, semibold()), th.text, 236.0, 1);
+            let close = bar.with_min_x(bar.right() - 44.0);
+            let cross = ui.interact(close, Id::unique((id, "close")), Sense::click());
+            let mut ink = th.text;
+            if cross.is_pointer_button_down_on() {
+                ui.painter().rect_filled(close, egui::CornerRadius { nw: 0, ..top }, CLOSE);
+                ink = Color32::WHITE;
+            }
+            for side in [-6.0, 6.0] {
+                let ends = [close.center() + vec2(-6.0, side), close.center() + vec2(6.0, -side)];
+                ui.painter().line_segment(ends, Stroke::new(1.5, ink));
+            }
             let result = egui::Frame::NONE.inner_margin(16.0).show(ui, body).inner;
-            let (row, _) = ui.allocate_exact_size(vec2(300.0, 54.0), Sense::hover());
+            let (row, _) = ui.allocate_exact_size(vec2(300.0, 56.0), Sense::hover());
             let size = vec2(104.0, 40.0);
             let right = Rect::from_min_size(pos2(row.right() - 16.0 - size.x, row.top()), size);
-            let left = right.translate(vec2(-size.x - 8.0, 0.0));
-            let mut tapped = [false; 2];
+            let left = right.translate(vec2(-size.x - 6.0, 0.0));
+            let mut tapped = [cross.clicked(), false];
             for (i, (r, s)) in [(left, self.t(Msg::Cancel)), (right, main)].into_iter().enumerate() {
                 let re = ui.interact(r, Id::unique((id, i)), Sense::click());
                 let (mut fill, ink) = if i == 1 { (BUTTON, Color32::WHITE) } else { (th.panel, th.text) };
                 if re.is_pointer_button_down_on() {
-                    fill = if i == 1 { BUTTON.gamma_multiply(0.8) } else { th.pressed };
+                    fill = if i == 1 { th.main_pressed } else { th.pressed };
                 }
-                let stroke = if i == 1 { Stroke::NONE } else { Stroke::new(1.0, th.edge) };
-                ui.painter().rect(r, 3.0, fill, stroke, StrokeKind::Inside);
+                let stroke = if i == 1 { Stroke::NONE } else { Stroke::new(1.0, th.button_edge) };
+                ui.painter().rect(r, size.y / 2.0, fill, stroke, StrokeKind::Inside);
                 ui.painter().text(r.center(), Align2::CENTER_CENTER, s, font(15.0), ink);
-                tapped[i] = re.clicked();
+                tapped[i] |= re.clicked();
             }
             (result, tapped)
         });

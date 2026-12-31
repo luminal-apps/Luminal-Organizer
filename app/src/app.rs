@@ -525,12 +525,17 @@ pub fn medium() -> FontFamily {
     FontFamily::Name("medium".into())
 }
 
+pub fn semibold() -> FontFamily {
+    FontFamily::Name("semibold".into())
+}
+
 fn fonts() -> FontDefinitions {
     let mut f = FontDefinitions::default();
     let regular: &[u8] = include_bytes!("../assets/fonts/Inter-Regular.ttf");
     for (name, bytes) in [
         ("inter", regular),
         ("inter-medium", include_bytes!("../assets/fonts/Inter-Medium.ttf")),
+        ("inter-semibold", include_bytes!("../assets/fonts/Inter-SemiBold.ttf")),
         ("jetbrains", include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf")),
     ] {
         f.font_data.insert(name.to_owned(), Arc::new(FontData::from_static(bytes)));
@@ -540,6 +545,7 @@ fn fonts() -> FontDefinitions {
     let chain = |first: &str| std::iter::once(first.to_owned()).chain(fallback.iter().cloned()).collect::<Vec<_>>();
     f.families.insert(FontFamily::Proportional, chain("inter"));
     f.families.insert(medium(), chain("inter-medium"));
+    f.families.insert(semibold(), chain("inter-semibold"));
     f.families.insert(FontFamily::Monospace, chain("jetbrains"));
     f
 }
