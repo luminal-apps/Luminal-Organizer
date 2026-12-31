@@ -282,6 +282,39 @@ impl Document {
         true
     }
 
+    /// Moves a task before the one that has this index now, in any group and status. Folded groups stay
+    /// folded. False when that changes nothing.
+    pub fn place_task(&mut self, id: u64, group: u64, status: Status, index: usize) -> bool {
+        let Some((from_group, from, old)) = self.locate(id) else { return false };
+        let same_list = (from_group, from) == (group, status);
+        let Some(target) = self.group(group) else { return false };
+        let index = index.min(target.list(status).tasks.len());
+        // Taking the task out moves those after it up.
+        let index = if same_list && old < index { index - 1 } else { index };
+        if same_list && old == index {
+            return false;
+        }
+        let Some(g) = self.group_mut(from_group) else { return false };
+        let task = g.list_mut(from).tasks.remove(old);
+        if let Some(g) = self.group_mut(group) {
+            g.list_mut(status).tasks.insert(index, task);
+        }
+        true
+    }
+
+    /// Moves a group before the one that has this index now. False when that changes nothing.
+    pub fn place_group(&mut self, id: u64, index: usize) -> bool {
+        let Some(old) = self.groups.iter().position(|g| g.id == id) else { return false };
+        let index = index.min(self.groups.len());
+        let index = if old < index { index - 1 } else { index };
+        if old == index {
+            return false;
+        }
+        let group = self.groups.remove(old);
+        self.groups.insert(index, group);
+        true
+    }
+
     /// Moves all tasks of a status to the end of another one. `None` when there is nothing to move.
     pub fn move_all(&mut self, group: u64, from: Status, to: Status) -> Option<Moved> {
         if from == to {
@@ -480,6 +513,44 @@ mod tests {
         assert!(d.group(g).unwrap().open);
         assert!(d.group(g).unwrap().backlog.tasks.is_empty());
         assert!(!d.move_task(t, Status::Active));
+    }
+
+    #[test]
+    fn a_task_can_be_placed_anywhere() {
+        let (mut d, g, a) = doc();
+        let [b, c] = ["b", "c"].map(|t| d.add_task(g, Status::Backlog, t).unwrap());
+        let ids = |d: &Document, g, s| d.group(g).unwrap().list(s).tasks.iter().map(|t| t.id).collect::<Vec<_>>();
+        // Right before or after itself nothing changes.
+        assert!(!d.place_task(b, g, Status::Backlog, 1));
+        assert!(!d.place_task(b, g, Status::Backlog, 2));
+        assert!(d.place_task(a, g, Status::Backlog, 3));
+        assert_eq!(ids(&d, g, Status::Backlog), [b, c, a]);
+        assert!(d.place_task(a, g, Status::Backlog, 1));
+        assert_eq!(ids(&d, g, Status::Backlog), [b, a, c]);
+        // To a folded group, which stays folded.
+        let other = d.add_group("Trip");
+        d.toggle_open(other);
+        assert!(d.place_task(a, other, Status::Ideas, 99));
+        assert_eq!(ids(&d, g, Status::Backlog), [b, c]);
+        assert_eq!(ids(&d, other, Status::Ideas), [a]);
+        assert!(!d.group(other).unwrap().open);
+        // A group that is gone takes nothing.
+        assert!(!d.place_task(a, 999, Status::Ideas, 0));
+        assert!(d.exists(Item::Task(a)));
+    }
+
+    #[test]
+    fn a_group_can_be_placed_anywhere() {
+        let mut d = Document::sample(Lang::En);
+        let before: Vec<(u64, bool)> = d.groups.iter().map(|g| (g.id, g.open)).collect();
+        let [a, b, c] = before[..] else { panic!("three sample groups") };
+        let now = |d: &Document| d.groups.iter().map(|g| (g.id, g.open)).collect::<Vec<_>>();
+        assert!(!d.place_group(b.0, 1));
+        assert!(!d.place_group(b.0, 2));
+        assert!(d.place_group(a.0, 3));
+        assert_eq!(now(&d), [b, c, a]);
+        assert!(d.place_group(a.0, 0));
+        assert_eq!(now(&d), before);
     }
 
     #[test]

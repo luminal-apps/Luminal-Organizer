@@ -20,6 +20,7 @@ import android.util.Log;
 import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
@@ -105,6 +106,11 @@ public final class MainActivity extends NativeActivity {
     /** Called from Rust, which gets the Back key first. */
     void leave() {
         runOnUiThread(() -> moveTaskToBack(true));
+    }
+
+    /** Called from Rust when a held row is lifted. Needs no permission, and follows the phone's settings. */
+    void vibrate() {
+        runOnUiThread(() -> getWindow().getDecorView().performHapticFeedback(HapticFeedbackConstants.LONG_PRESS));
     }
 
     @Override

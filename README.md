@@ -21,6 +21,8 @@ Tasks live in groups (Work, Life, Hobby and your own), each with three statuses.
 | Half-filled circle | Adjustments: rename the selected group or task (a task's date and time: not made yet) |
 
 Tap an arrow or double-tap a group to fold it, and double-tap a task for its adjustments.
+Hold a task or a group and drag it to move it; a blue line shows where it will land. Tasks can go to any status
+and group, and dropped on a folded group they go to its Ideas.
 Settings has four interface brightnesses and two languages, English and Russian. Info has Export and Import:
 all tasks and settings as one JSON file, for a backup or another phone. Import replaces what is in the app.
 

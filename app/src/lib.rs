@@ -1,5 +1,6 @@
 //! Luminal Organizer: a task list that looks like an image editor's panels.
 mod app;
+mod drag;
 mod icons;
 mod panels;
 mod platform;

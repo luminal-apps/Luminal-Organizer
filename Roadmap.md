@@ -23,8 +23,6 @@ are not agreed on.
 - **Inactive tasks move to Ideas**: an active task that has not been selected for a set time moves from Active to Ideas
   by itself. Should show "*" before the name as a warning that it should be "bumped"
   - Open questions: how long, whether it can be turned off, and whether tasks with a date are left alone.
-- **Reordering tasks**: long press a task, then drag and drop it to its new place.
-  - Open question: whether dragging can also move it to another status of its group.
 - **Layers tab**: a new vertical tab for any type of data. Pixel layers to store images. Text layers to store notes. Groups
 - **Info about not obvious features**: goes into info panel
 

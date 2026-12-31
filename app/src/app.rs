@@ -1,4 +1,5 @@
 //! The app's state, and everything that changes the tasks.
+use crate::drag::{Drag, Place};
 use crate::{icons::Icons, platform, theme, touch::DoubleTap};
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily, Rect, pos2};
 use organizer_core::{
@@ -63,6 +64,10 @@ pub struct App {
     pub tab: Tab,
     pub selected: Option<Item>,
     pub double_tap: DoubleTap,
+    /// The task or group being dragged in the tree.
+    pub drag: Option<Drag>,
+    /// Where the tree scrolls to next.
+    pub tree_scroll: Option<f32>,
     /// The checked rows of the History panel, by task.
     pub checked: HashSet<u64>,
     /// The row checked by the last tap: holding another one checks all between them.
@@ -102,6 +107,8 @@ impl App {
             tab: Tab::Actions,
             selected: None,
             double_tap: DoubleTap::default(),
+            drag: None,
+            tree_scroll: None,
             checked: HashSet::new(),
             range_start: None,
             zoom: 0.68,
@@ -354,6 +361,18 @@ impl App {
         }
     }
 
+    /// Puts a dragged task or group in its new place.
+    pub fn drop_at(&mut self, item: Item, place: Place) {
+        let changed = match (item, place) {
+            (Item::Task(id), Place::Task(group, status, index)) => self.doc.place_task(id, group, status, index),
+            (Item::Group(id), Place::Group(index)) => self.doc.place_group(id, index),
+            _ => false,
+        };
+        if changed {
+            self.save();
+        }
+    }
+
     /// Checks or unchecks a row of the History panel.
     pub fn toggle_deleted(&mut self, task: u64) {
         if self.checked.remove(&task) {
@@ -390,6 +409,8 @@ impl App {
     fn back(&mut self, ctx: &egui::Context) {
         if egui::Popup::is_any_open(ctx) {
             egui::Popup::close_all(ctx);
+        } else if self.drag.take().is_some() {
+            // Nothing moves.
         } else if self.confirm_import.take().is_none() && self.confirm_delete.take().is_none() {
             platform::leave();
         }
@@ -434,8 +455,8 @@ impl eframe::App for App {
             platform::set_light_bars(self.theme().light);
             ctx.set_visuals(visuals(&self.theme()));
         }
-        // A press held longer is no tap. Shorter in the History panel, where holding a row does something.
-        let max_tap = if self.tab == Tab::History { 0.5 } else { 0.8 };
+        // A press held longer is no tap. Shorter in the panels where holding a row does something.
+        let max_tap = if matches!(self.tab, Tab::Actions | Tab::History) { 0.5 } else { 0.8 };
         ctx.options_mut(|o| o.input_options.max_click_duration = max_tap);
         let screen = ui.max_rect();
         ui.painter().rect_filled(screen, 0.0, self.theme().panel);

@@ -76,6 +76,7 @@ mod sys {
     }
     pub fn set_light_bars(_light: bool) {}
     pub fn leave() {}
+    pub fn vibrate() {}
 
     /// The preview has no file picker: it always uses this file.
     fn export_file() -> std::path::PathBuf {
@@ -165,6 +166,14 @@ mod sys {
     pub fn leave() {
         with_activity(|env, activity| {
             env.call_method(activity, "leave", "()V", &[])?;
+            Ok(())
+        });
+    }
+
+    /// The short vibration of a long press, if the phone has it turned on.
+    pub fn vibrate() {
+        with_activity(|env, activity| {
+            env.call_method(activity, "vibrate", "()V", &[])?;
             Ok(())
         });
     }

@@ -1,8 +1,10 @@
 //! Drawing. Each panel gets a rectangle and paints itself in it, sized for fingers.
 use crate::app::{App, Ask, Tab, TaskBox, TextBox, medium};
+use crate::drag::{self, Drag, Mark};
 use crate::icons::Icon;
 use crate::platform;
 use crate::theme::{self, ACCENT, BUTTON, VIEW_FRAME};
+use eframe::egui::emath::GuiRounding;
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
     self, Align2, Color32, FontFamily, FontId, Id, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
@@ -21,6 +23,17 @@ const GROUPS: [&[Tab]; 2] = [&[Tab::Actions, Tab::History], &[Tab::Info, Tab::Se
 
 fn font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Proportional)
+}
+
+/// PhotoCraft's mark for where a drop lands (`mark_rects` in craft-libs' `ghost.rs`): bands 2 points wide with
+/// square ends, on a halo of the panel's colour that is 1 point wider on each side.
+fn drop_mark(painter: &egui::Painter, bands: &[[Pos2; 2]], panel: Color32) {
+    for (half, color) in [(2.0, panel), (1.0, ACCENT)] {
+        for [from, to] in bands {
+            let band = Rect::from_two_pos(*from, *to).expand(half).round_to_pixels(painter.pixels_per_point());
+            painter.rect_filled(band, 0.0, color);
+        }
+    }
 }
 
 fn split_top(r: Rect, h: f32) -> (Rect, Rect) {
@@ -229,31 +242,131 @@ impl App {
     }
 
     fn tree(&mut self, ui: &mut Ui, r: Rect) {
+        let mark = self.continue_drag(ui, r);
         // The rows are listed first: tapping one changes the tree.
-        let mut rows = Vec::new();
-        for g in &self.doc.groups {
-            rows.push(Item::Group(g.id));
-            if !g.open {
-                continue;
-            }
-            for s in Status::ALL {
-                rows.push(Item::List(g.id, s));
-                rows.extend(g.list(s).tasks.iter().map(|t| Item::Task(t.id)));
-            }
-        }
-        ui.scope_builder(UiBuilder::new().max_rect(r), |ui| {
-            ui.set_clip_rect(r);
-            ui.spacing_mut().item_spacing = Vec2::ZERO;
-            egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, ROW, rows.len(), |ui, range| {
-                for item in rows.get(range).unwrap_or_default() {
-                    let (rect, _) = ui.allocate_exact_size(vec2(r.width(), ROW), Sense::hover());
-                    self.row(ui, rect, *item);
+        let rows = drag::rows(&self.doc, self.drags_group());
+        let (pad, scroll) = match &self.drag {
+            Some(d) => (d.pad, Some(d.scroll)),
+            None => (0.0, self.tree_scroll.take()),
+        };
+        let view = Rect::from_min_max(r.min + vec2(0.0, pad), r.max);
+        let mut held = None;
+        let offset = ui
+            .scope_builder(UiBuilder::new().max_rect(view), |ui| {
+                ui.set_clip_rect(view);
+                ui.spacing_mut().item_spacing = Vec2::ZERO;
+                let mut area = egui::ScrollArea::vertical().id_salt("tree").auto_shrink(false);
+                if let Some(y) = scroll {
+                    area = area.vertical_scroll_offset(y);
                 }
-            });
-        });
+                let output = area.show_rows(ui, ROW, rows.len(), |ui, range| {
+                    for item in rows.get(range).unwrap_or_default() {
+                        let (rect, _) = ui.allocate_exact_size(vec2(r.width(), ROW), Sense::hover());
+                        if self.row(ui, rect, *item) {
+                            held = Some((*item, rect));
+                        }
+                    }
+                });
+                output.state.clamped_offset().y
+            })
+            .inner;
+        if let Some(mark) = mark {
+            let top = view.top() - scroll.unwrap_or(offset);
+            let (left, right) = (r.left() + 4.0, r.right() - 4.0);
+            let at = |row: usize| top + row as f32 * ROW;
+            let bands = match mark {
+                Mark::Line(row) => {
+                    // At the very top or bottom the line stays whole.
+                    let y = at(row).clamp(r.top() + 2.0, r.bottom() - 2.0);
+                    // Indented like the rows it lands between.
+                    let indent = if self.drags_group() { 0.0 } else { 44.0 };
+                    vec![[pos2(left + indent, y), pos2(right, y)]]
+                }
+                Mark::Into(row) => {
+                    let row = Rect::from_x_y_ranges(left..=right, at(row)..=at(row + 1)).shrink(2.0);
+                    let corners = [row.left_top(), row.right_top(), row.right_bottom(), row.left_bottom()];
+                    (0..4).map(|i| [corners[i], corners[(i + 1) % 4]]).collect()
+                }
+            };
+            drop_mark(&ui.painter().with_clip_rect(r), &bands, self.theme().panel);
+        }
+        if let (Some((item, row)), None) = (held, &self.drag) {
+            self.start_drag(ui, r, item, row, offset);
+        }
     }
 
-    fn row(&mut self, ui: &mut Ui, r: Rect, item: Item) {
+    fn drags_group(&self) -> bool {
+        self.drag.as_ref().is_some_and(|d| matches!(d.item, Item::Group(_)))
+    }
+
+    /// Lifts a held row.
+    fn start_drag(&mut self, ui: &Ui, r: Rect, item: Item, row: Rect, offset: f32) {
+        let Some(from) = ui.input(|i| i.pointer.interact_pos()) else { return };
+        let (mut scroll, mut pad) = (offset, 0.0);
+        match item {
+            Item::List(..) => return,
+            Item::Task(_) => {}
+            Item::Group(id) => {
+                // All groups fold: keep this one under the finger, as far as the others still fit.
+                let index = self.doc.groups.iter().position(|g| g.id == id).unwrap_or(0);
+                let hidden = (self.doc.groups.len() as f32 * ROW - r.height()).max(0.0);
+                let free = (r.height() - self.doc.groups.len() as f32 * ROW).max(0.0);
+                let wanted = index as f32 * ROW - (row.top() - r.top());
+                scroll = wanted.clamp(0.0, hidden);
+                pad = (-wanted).clamp(0.0, free);
+            }
+        }
+        self.selected = Some(item);
+        self.double_tap.reset();
+        self.drag = Some(Drag { item, from, moved: false, scroll, pad });
+        platform::vibrate();
+        ui.ctx().request_repaint();
+    }
+
+    /// Follows the finger of a drag, scrolls near the edges, and drops the item when the finger lifts.
+    fn continue_drag(&mut self, ui: &Ui, r: Rect) -> Option<Mark> {
+        let mut drag = self.drag.take()?;
+        let (pos, down, dt, cancelled) = ui.input(|i| {
+            let cancelled = i.events.iter().any(|e| matches!(e, egui::Event::Touch { phase: egui::TouchPhase::Cancel, .. }));
+            (i.pointer.interact_pos().unwrap_or(drag.from), i.pointer.primary_down(), i.stable_dt.min(0.1), cancelled)
+        });
+        let is_group = matches!(drag.item, Item::Group(_));
+        let rows = drag::rows(&self.doc, is_group);
+        drag.moved |= pos.distance(drag.from) > 8.0;
+        if drag.moved && down {
+            // The nearer to the edge, the faster.
+            let down = ((pos.y - (r.bottom() - ROW)) / ROW).clamp(0.0, 1.0);
+            let up = ((r.top() + ROW - pos.y) / ROW).clamp(0.0, 1.0);
+            let hidden = (rows.len() as f32 * ROW - r.height()).max(0.0);
+            let scroll = (drag.scroll + (down - up) * 600.0 * dt).clamp(0.0, hidden);
+            if scroll != drag.scroll {
+                drag.scroll = scroll;
+                ui.ctx().request_repaint();
+            }
+        }
+        let y = (pos.y - r.top() - drag.pad + drag.scroll) / ROW;
+        let target = if drag.moved { drag::target(&self.doc, &rows, drag.item, y) } else { None };
+        if down && !cancelled && self.doc.exists(drag.item) {
+            self.drag = Some(drag);
+            return target.map(|(_, mark)| mark);
+        }
+        if let (Some((place, _)), false) = (target, cancelled) {
+            self.drop_at(drag.item, place);
+        }
+        if is_group {
+            // The groups unfold again: keep the dragged one where the finger was.
+            let rows = drag::rows(&self.doc, false);
+            let index = rows.iter().position(|i| *i == drag.item).unwrap_or(0);
+            let hidden = (rows.len() as f32 * ROW - r.height()).max(0.0);
+            let below_top = (pos.y - r.top() - ROW / 2.0).clamp(0.0, (r.height() - ROW).max(0.0));
+            self.tree_scroll = Some((index as f32 * ROW - below_top).clamp(0.0, hidden));
+        }
+        ui.ctx().request_repaint();
+        None
+    }
+
+    /// Draws a row and answers taps on it. Returns whether a hold on it has just begun.
+    fn row(&mut self, ui: &mut Ui, r: Rect, item: Item) -> bool {
         let th = self.theme();
         let lang = self.lang();
         let row = ui.interact(r, Id::unique(("row", item)), Sense::click());
@@ -261,16 +374,16 @@ impl App {
         // What the row says, copied out so that the taps below can change the document.
         let (name, count, open, indent) = match item {
             Item::Group(id) => {
-                let Some(g) = self.doc.group(id) else { return };
-                (g.name.clone(), Some(g.task_count()), Some(g.open), 0.0)
+                let Some(g) = self.doc.group(id) else { return false };
+                (g.name.clone(), Some(g.task_count()), Some(g.open && !self.drags_group()), 0.0)
             }
             Item::List(id, s) => {
-                let Some(g) = self.doc.group(id) else { return };
+                let Some(g) = self.doc.group(id) else { return false };
                 let l = g.list(s);
                 (status_name(s, lang).to_owned(), Some(l.tasks.len()), None, 22.0)
             }
             Item::Task(id) => {
-                let Some(t) = self.doc.task(id) else { return };
+                let Some(t) = self.doc.task(id) else { return false };
                 (t.title.clone(), None, None, 22.0)
             }
         };
@@ -331,6 +444,7 @@ impl App {
                 _ => {}
             }
         }
+        row.long_touched()
     }
 
     fn toolbar(&mut self, ui: &mut Ui, r: Rect) {
