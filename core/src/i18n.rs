@@ -54,7 +54,7 @@ messages! {
     HistoryEmpty: "No deleted tasks", "Нет удалённых задач";
     Restored: "Restored", "Восстановлено";
     CheckDeleted: "Check the tasks to delete first", "Сначала отметьте задачи для удаления";
-    AppData: "Tasks and settings", "Задачи и настройки";
+    AppData: "App data", "Данные приложения";
     Export: "Export to a file", "Экспорт в файл";
     Import: "Import from a file", "Импорт из файла";
     Exported: "Exported", "Экспортировано";
@@ -65,7 +65,7 @@ messages! {
     ImportNewer: "This file is from a newer version of the app", "Этот файл из более новой версии приложения";
     ImportInFile: "In the file", "В файле";
     ImportInApp: "In the app now", "Сейчас в приложении";
-    ImportQuestion: "Replace all tasks and settings with those from the file?", "Заменить все задачи и настройки данными из файла?";
+    ImportQuestion: "Replace all app data with the data from the file?", "Заменить все данные приложения данными из файла?";
     Replace: "Replace", "Заменить";
     GroupAdjustments: "Group adjustments", "Коррекция группы";
     TaskAdjustments: "Task adjustments", "Коррекция задачи";
