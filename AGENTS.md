@@ -38,8 +38,10 @@ Luminal Organizer is a task organizer for Android phones with the look of an ima
 
 - **Text entry is a native Android field** (`MainActivity.askText`), because egui can't work with Android keyboards well.
   "Task adjustments" is a window of its own (`MainActivity.adjustTask`, `App::task_dialog`). The Java boxes and
-  `App::dialog` in `panels.rs` draw the same design: change both. The colour array has the same order
-  in `platform.rs` and in Java.
+  `App::dialog_frame` in `panels.rs` draw the same design: change both. The colours are sent in the same order
+  in `platform.rs` (`open_box`) and `MainActivity.Colors`.
+- **One dialog at a time:** `App::dialog` (`enum Dialog`) holds the open one. Java must answer every request to open
+  one, also when it refuses: until then no other dialog opens.
 - **Dates** are the wall clock's, without a time zone, stored as `2027-01-07T14:00` (`core/src/when.rs`). Only
   `i18n::date_time` puts them in words; Java asks it through `dateText`.
 - **JNI names:** the `Java_io_github_luminal_1apps_organizer_…` functions must match the Java package, class and method.

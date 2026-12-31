@@ -1,5 +1,5 @@
 //! Drawing. Each panel gets a rectangle and paints itself in it, sized for fingers.
-use crate::app::{App, Ask, Tab, TaskBox, TextBox, medium, semibold};
+use crate::app::{App, Ask, Dialog, Tab, TaskBox, TextBox, medium, semibold};
 use crate::drag::{self, Drag, Mark};
 use crate::icons::Icon;
 use crate::platform;
@@ -10,7 +10,7 @@ use eframe::egui::{
     self, Align2, Color32, FontFamily, FontId, Id, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 use organizer_core::i18n::{date_time, task_count};
-use organizer_core::{DateTime, Item, Lang, Msg, Status, TimeFormat};
+use organizer_core::{DateTime, Document, Item, Lang, Msg, Status, TimeFormat};
 
 const ROW: f32 = 44.0;
 const TAB: f32 = 38.0;
@@ -444,7 +444,7 @@ impl App {
                     self.doc.toggle_open(id);
                     self.save();
                 }
-                Item::Task(id) if double => self.ask(Ask::AdjustTask(id)),
+                Item::Task(id) if double => self.adjust_task(id),
                 _ => {}
             }
         }
@@ -703,7 +703,7 @@ impl App {
     /// A dialog like PhotoCraft's (`DialogHeaderLook::Flat` in craft-libs), with buttons sized for fingers.
     /// `MainActivity.showDialog` draws the same in Java.
     /// Returns what the body returned, then whether Cancel (or the cross) or the main button was tapped.
-    fn dialog<R>(&self, ui: &Ui, id: &str, title: &str, main: &str, body: impl FnOnce(&mut Ui) -> R) -> (R, bool, bool) {
+    fn dialog_frame<R>(&self, ui: &Ui, id: &str, title: &str, main: &str, body: impl FnOnce(&mut Ui) -> R) -> (R, bool, bool) {
         let th = self.theme();
         let shadow = egui::Shadow { offset: [0, 10], blur: 32, spread: 0, color: Color32::from_black_alpha(th.shadow) };
         let frame = egui::Frame::NONE.fill(th.panel).stroke(Stroke::new(1.0, th.border)).corner_radius(8.0).shadow(shadow);
@@ -750,87 +750,99 @@ impl App {
         (result, cancel || (close && !ok), ok)
     }
 
-    fn dialogs(&mut self, ui: &mut Ui) {
-        if let Some(item @ Item::Group(id)) = self.confirm_delete {
-            let full = self.doc.group(id).is_some_and(|g| g.task_count() > 0);
-            let question = self.t(if full { Msg::DeleteFullGroup } else { Msg::DeleteEmptyGroup });
-            let name = self.doc.name(item).unwrap_or_default();
-            let color = self.theme().text;
-            let title = self.t(Msg::DeleteGroup);
-            let ((), cancel, delete) = self.dialog(ui, "confirm", title, self.t(Msg::Delete), |ui| {
-                for (s, font) in [(name, FontId::new(15.0, medium())), (question, font(15.0))] {
-                    let g = text(ui, s, font, color, 268.0, 3);
-                    let (r, _) = ui.allocate_exact_size(vec2(268.0, g.size().y + 6.0), Sense::hover());
-                    ui.painter().galley(r.min, g, color);
-                }
-            });
-            if cancel || delete {
-                self.confirm_delete = None;
-            }
-            if delete {
-                self.delete(ui.ctx(), item);
-            }
+    /// Draws the open dialog. Each one returns itself while it stays open.
+    fn dialogs(&mut self, ui: &Ui) {
+        self.dialog = match self.dialog.take() {
+            Some(Dialog::DeleteGroup(id)) => self.delete_dialog(ui, id),
+            Some(Dialog::Import(doc)) => self.import_dialog(ui, doc),
+            Some(Dialog::Name(ask, Some(text_box))) => self.name_dialog(ui, ask, text_box),
+            Some(Dialog::Task(id, Some(task_box))) => self.task_dialog(ui, id, task_box),
+            // None, or one that Java shows.
+            other => other,
+        };
+    }
+
+    fn delete_dialog(&mut self, ui: &Ui, id: u64) -> Option<Dialog> {
+        let item = Item::Group(id);
+        let question = self.t(if self.doc.count(item) > 0 { Msg::DeleteFullGroup } else { Msg::DeleteEmptyGroup });
+        let name = self.doc.name(item).unwrap_or_default();
+        let color = self.theme().text;
+        let ((), cancel, delete) = self.dialog_frame(ui, "confirm", self.t(Msg::DeleteGroup), self.t(Msg::Delete), |ui| {
+            paragraph(ui, name, FontId::new(15.0, medium()), color, 3);
+            paragraph(ui, question, font(15.0), color, 3);
+        });
+        if delete {
+            self.delete(ui.ctx(), item);
         }
-        if let Some(doc) = self.confirm_import.take() {
-            let color = self.theme().text;
-            let count =
-                |msg, doc: &organizer_core::Document| format!("{}: {}", self.t(msg), task_count(self.lang(), doc.task_count()));
-            let lines =
-                [count(Msg::ImportInFile, &doc), count(Msg::ImportInApp, &self.doc), self.t(Msg::ImportQuestion).to_owned()];
-            let ((), cancel, replace) = self.dialog(ui, "import", self.t(Msg::Import), self.t(Msg::Replace), |ui| {
-                for s in &lines {
-                    let g = text(ui, s, font(15.0), color, 268.0, 4);
-                    let (r, _) = ui.allocate_exact_size(vec2(268.0, g.size().y + 6.0), Sense::hover());
-                    ui.painter().galley(r.min, g, color);
-                }
-            });
-            if replace {
-                self.import(doc);
-                ui.ctx().request_repaint();
-            } else if !cancel {
-                self.confirm_import = Some(doc);
+        (!cancel && !delete).then_some(Dialog::DeleteGroup(id))
+    }
+
+    fn import_dialog(&mut self, ui: &Ui, doc: Document) -> Option<Dialog> {
+        let color = self.theme().text;
+        let count = |msg, doc: &Document| format!("{}: {}", self.t(msg), task_count(self.lang(), doc.task_count()));
+        let lines = [count(Msg::ImportInFile, &doc), count(Msg::ImportInApp, &self.doc), self.t(Msg::ImportQuestion).to_owned()];
+        let ((), cancel, replace) = self.dialog_frame(ui, "import", self.t(Msg::Import), self.t(Msg::Replace), |ui| {
+            for s in &lines {
+                paragraph(ui, s, font(15.0), color, 4);
             }
+        });
+        if replace {
+            self.import(doc);
+            ui.ctx().request_repaint();
+            return None;
         }
-        if let Some(TextBox { title, caption, ok: main, text: mut value, fresh }) = self.text_box.take() {
-            let th = self.theme();
-            let (enter, cancel, ok) = self.dialog(ui, "text", title, main, |ui| {
-                if !caption.is_empty() {
-                    field_caption(ui, caption, th.text);
-                }
-                text_field(ui, &th, &mut value, fresh)
-            });
-            if ok || enter {
-                self.answer(Some(value));
-            } else if cancel {
-                self.answer(None);
-            } else {
-                self.text_box = Some(TextBox { title, caption, ok: main, text: value, fresh: false });
+        (!cancel).then_some(Dialog::Import(doc))
+    }
+
+    /// The preview's box for a name. `MainActivity.askText` draws the same in Java.
+    fn name_dialog(&mut self, ui: &Ui, ask: Ask, mut text_box: TextBox) -> Option<Dialog> {
+        let th = self.theme();
+        let TextBox { title, caption, ok: main, text: value, fresh } = &mut text_box;
+        let (enter, cancel, ok) = self.dialog_frame(ui, "text", title, main, |ui| {
+            if !caption.is_empty() {
+                field_caption(ui, caption, th.text);
             }
+            text_field(ui, &th, value, *fresh)
+        });
+        *fresh = false;
+        if ok || enter {
+            self.answer(ask, &text_box.text);
+            return None;
         }
-        self.task_dialog(ui);
+        (!cancel).then_some(Dialog::Name(ask, Some(text_box)))
     }
 
     /// "Task adjustments" of the preview. `MainActivity.adjustTask` draws the same in Java, but with Android's
     /// date and time pickers: here the date is typed, as 2027-01-07 14:00.
-    fn task_dialog(&mut self, ui: &Ui) {
-        let Some(TaskBox { mut name, mut when }) = self.task_box.take() else { return };
+    fn task_dialog(&mut self, ui: &Ui, id: u64, mut task_box: TaskBox) -> Option<Dialog> {
         let th = self.theme();
-        let (enter, cancel, save) = self.dialog(ui, "task", self.t(Msg::TaskAdjustments), self.t(Msg::Save), |ui| {
+        let TaskBox { name, when } = &mut task_box;
+        let (enter, cancel, save) = self.dialog_frame(ui, "task", self.t(Msg::TaskAdjustments), self.t(Msg::Save), |ui| {
             field_caption(ui, self.t(Msg::Name), th.text);
-            let enter = text_field(ui, &th, &mut name, false);
+            let enter = text_field(ui, &th, name, false);
             ui.add_space(12.0);
             field_caption(ui, self.t(Msg::DateTime), th.text);
-            text_field(ui, &th, &mut when, false) || enter
+            text_field(ui, &th, when, false) || enter
         });
         let typed = when.trim();
         let date = if typed.is_empty() { Some(None) } else { typed.parse::<DateTime>().ok().map(Some) };
         match date {
-            Some(date) if save || enter => self.answer_task(Some((name, date))),
-            _ if cancel => self.answer_task(None),
+            Some(date) if save || enter => {
+                self.answer_task(id, name, date);
+                None
+            }
+            _ if cancel => None,
             // Also when the date can't be read.
-            _ => self.task_box = Some(TaskBox { name, when }),
+            _ => Some(Dialog::Task(id, Some(task_box))),
         }
     }
+}
+
+/// A paragraph of a dialog.
+fn paragraph(ui: &mut Ui, s: &str, font: FontId, color: Color32, rows: usize) {
+    let g = text(ui, s, font, color, 268.0, rows);
+    let (r, _) = ui.allocate_exact_size(vec2(268.0, g.size().y + 6.0), Sense::hover());
+    ui.painter().galley(r.min, g, color);
 }
 
 /// The name of a field in a dialog, above it.

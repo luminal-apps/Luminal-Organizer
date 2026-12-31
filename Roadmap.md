@@ -25,5 +25,4 @@ are not agreed on.
 
 ## Decided against
 
-- Moving tasks between groups.
 - The `«` button that collapses the panels.

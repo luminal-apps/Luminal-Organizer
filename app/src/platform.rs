@@ -163,7 +163,7 @@ mod sys {
             for s in texts {
                 args.push(env.new_string(s)?);
             }
-            // In the order `MainActivity` reads them.
+            // In the order `MainActivity.Colors` reads them.
             let colors = [
                 theme.panel,
                 theme.field,

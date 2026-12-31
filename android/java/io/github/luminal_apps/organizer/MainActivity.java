@@ -83,6 +83,35 @@ public final class MainActivity extends NativeActivity {
     /** Far above any real export; keeps a wrongly picked video out of memory. */
     private static final int MAX_IMPORT = 16 << 20;
 
+    /** The colours of a dialog, in the order in which `open_box` in platform.rs sends them. */
+    private static final class Colors {
+        final int panel, field, fieldEdge, pressed, text, main, mainPressed, title, border, buttonEdge, close,
+                focus, faint;
+
+        Colors(int[] sent) {
+            int i = 0;
+            panel = sent[i++];
+            field = sent[i++];
+            fieldEdge = sent[i++];
+            pressed = sent[i++];
+            text = sent[i++];
+            main = sent[i++];
+            mainPressed = sent[i++];
+            // The strip behind the title.
+            title = sent[i++];
+            // The dialog's edge.
+            border = sent[i++];
+            // Cancel's edge.
+            buttonEdge = sent[i++];
+            // The cross while it is pressed.
+            close = sent[i++];
+            // The edge of the focused field.
+            focus = sent[i++];
+            // The text of an empty field.
+            faint = sent[i++];
+        }
+    }
+
     private Dialog dialog;
     /** The date or time picker over the dialog. */
     private Dialog picker;
@@ -164,18 +193,20 @@ public final class MainActivity extends NativeActivity {
     }
 
     /**
-     * Called from Rust: a text box drawn like the app's own dialogs (`App::dialog`) around a native
+     * Called from Rust: a text box drawn like the app's own dialogs (`App::dialog_frame`) around a native
      * text field, so every keyboard and language works.
      *
      * @param caption written above the field; may be empty
-     * @param colors panel, field, field's edge, pressed, text, main button, the same pressed, title strip,
-     *         dialog's edge, Cancel's edge, cross pressed, focused field's edge, empty field's text
+     * @param sent the colours, see Colors
      */
-    void askText(String title, String caption, String initial, String ok, String cancel, int[] colors) {
+    void askText(String title, String caption, String initial, String ok, String cancel, int[] sent) {
         runOnUiThread(() -> {
             if (isFinishing() || (dialog != null && dialog.isShowing())) {
+                // Rust waits for an answer before it opens another dialog.
+                onText(null);
                 return;
             }
+            Colors colors = new Colors(sent);
             LinearLayout content = dialogContent(title, colors);
             if (!caption.isEmpty()) {
                 addCaption(content, caption, colors);
@@ -191,22 +222,25 @@ public final class MainActivity extends NativeActivity {
      *
      * @param when a date such as 2027-01-07T14:00, or empty
      * @param language the app's, for the pickers
-     * @param colors as in askText
+     * @param sent the colours, see Colors
      */
     void adjustTask(String title, String nameCaption, String name, String dateCaption, String when,
-            String noDate, String clearDate, String save, String cancel, String language, int[] colors,
+            String noDate, String clearDate, String save, String cancel, String language, int[] sent,
             boolean light, boolean hours24) {
         runOnUiThread(() -> {
             if (isFinishing() || (dialog != null && dialog.isShowing())) {
+                // Rust waits for an answer before it opens another dialog.
+                onTask(null, "");
                 return;
             }
+            Colors colors = new Colors(sent);
             LinearLayout content = dialogContent(title, colors);
             addCaption(content, nameCaption, colors);
             EditText edit = textField(name, colors);
             addField(content, edit, 6);
 
             addCaption(content, dateCaption, colors);
-            int fill = colors[1], edge = colors[2], pressed = colors[3], ink = colors[4];
+            int fill = colors.field, edge = colors.fieldEdge, pressed = colors.pressed, ink = colors.text;
             Typeface regular = Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf");
             TextView date = label("", 16, regular, ink);
             date.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
@@ -226,7 +260,7 @@ public final class MainActivity extends NativeActivity {
             String[] chosen = {when};
             Runnable show = () -> {
                 boolean none = chosen[0].isEmpty();
-                date.setTextColor(none ? colors[12] : ink);
+                date.setTextColor(none ? colors.faint : ink);
                 date.setText(none ? noDate : dateText(chosen[0], language, hours24));
                 clear.setVisibility(none ? View.GONE : View.VISIBLE);
             };
@@ -281,8 +315,8 @@ public final class MainActivity extends NativeActivity {
     }
 
     /** The inside of a dialog, with its title and the cross in the strip on top. */
-    private LinearLayout dialogContent(String title, int[] colors) {
-        TextView heading = label(title, 17, Typeface.createFromAsset(getAssets(), "Inter-SemiBold.ttf"), colors[4]);
+    private LinearLayout dialogContent(String title, Colors colors) {
+        TextView heading = label(title, 17, Typeface.createFromAsset(getAssets(), "Inter-SemiBold.ttf"), colors.text);
         heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         heading.setPadding(dp(13), 0, 0, 0);
         heading.setSingleLine();
@@ -291,11 +325,11 @@ public final class MainActivity extends NativeActivity {
         cross.setId(R.id.close);
         cross.setImageResource(R.drawable.ic_close);
         cross.setImageTintList(new ColorStateList(
-                new int[][] {{android.R.attr.state_pressed}, {}}, new int[] {Color.WHITE, colors[4]}));
+                new int[][] {{android.R.attr.state_pressed}, {}}, new int[] {Color.WHITE, colors.text}));
         cross.setScaleType(ImageView.ScaleType.CENTER);
-        cross.setBackground(states(new ColorDrawable(Color.TRANSPARENT), topCorners(colors[10], 0, 7)));
+        cross.setBackground(states(new ColorDrawable(Color.TRANSPARENT), topCorners(colors.close, 0, 7)));
         LinearLayout strip = new LinearLayout(this);
-        strip.setBackground(topCorners(colors[7], 7, 7));
+        strip.setBackground(topCorners(colors.title, 7, 7));
         strip.addView(heading, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
         strip.addView(cross, new LinearLayout.LayoutParams(dp(44), LinearLayout.LayoutParams.MATCH_PARENT));
         LinearLayout content = new LinearLayout(this);
@@ -315,8 +349,8 @@ public final class MainActivity extends NativeActivity {
     }
 
     /** The name of a field, above it. */
-    private TextView addCaption(LinearLayout content, String text, int[] colors) {
-        TextView caption = label(text, 14, Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf"), colors[4]);
+    private TextView addCaption(LinearLayout content, String text, Colors colors) {
+        TextView caption = label(text, 14, Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf"), colors.text);
         caption.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(18));
         line.setMargins(dp(15), dp(12), dp(15), 0);
@@ -330,8 +364,8 @@ public final class MainActivity extends NativeActivity {
         content.addView(field, size);
     }
 
-    private EditText textField(String initial, int[] colors) {
-        int fill = colors[1], edge = colors[2], ink = colors[4];
+    private EditText textField(String initial, Colors colors) {
+        int fill = colors.field, edge = colors.fieldEdge, ink = colors.text;
         EditText edit = new EditText(new ContextThemeWrapper(this, R.style.Dialog)) {
             /**
              * One Back closes the box for a new name, keyboard and all. In the adjustments the first Back only
@@ -356,7 +390,7 @@ public final class MainActivity extends NativeActivity {
         edit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         edit.setTextColor(ink);
         StateListDrawable background = new StateListDrawable();
-        background.addState(new int[] {android.R.attr.state_focused}, box(fill, colors[11], 6));
+        background.addState(new int[] {android.R.attr.state_focused}, box(fill, colors.focus, 6));
         background.addState(new int[0], box(fill, edge, 6));
         edit.setBackground(background);
         edit.setPadding(dp(10), 0, dp(10), 0);
@@ -372,10 +406,11 @@ public final class MainActivity extends NativeActivity {
     }
 
     /** Adds the buttons and shows the dialog. The answer is the text of `edit`, or null when cancelled. */
-    private void showDialog(LinearLayout content, EditText edit, String ok, String cancel, int[] colors,
+    private void showDialog(LinearLayout content, EditText edit, String ok, String cancel, Colors colors,
             Consumer<String> answer) {
-        int panel = colors[0], pressed = colors[3], ink = colors[4], main = colors[5], mainPressed = colors[6];
-        int border = colors[8], edge = colors[9];
+        int panel = colors.panel, pressed = colors.pressed, ink = colors.text;
+        int main = colors.main, mainPressed = colors.mainPressed;
+        int border = colors.border, edge = colors.buttonEdge;
         Typeface regular = Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf");
         TextView no = button(cancel, regular, ink, box(panel, edge, 20), box(pressed, edge, 20));
         TextView yes = button(ok, regular, Color.WHITE, box(main, main, 20), box(mainPressed, mainPressed, 20));

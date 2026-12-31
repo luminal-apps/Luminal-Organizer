@@ -17,12 +17,24 @@ pub enum Tab {
     Settings,
 }
 
+/// What a name is asked for.
 #[derive(Clone, Copy)]
 pub enum Ask {
     AddTask(u64, Status),
     AddGroup,
     AdjustGroup(u64),
-    AdjustTask(u64),
+}
+
+/// The open dialog, with all that belongs to it.
+pub enum Dialog {
+    /// One name. The box is there only in the preview: on Android, Java shows its own and answers later.
+    Name(Ask, Option<TextBox>),
+    /// "Task adjustments" of this task. The box is as above.
+    Task(u64, Option<TaskBox>),
+    /// Whether to delete this group.
+    DeleteGroup(u64),
+    /// Whether to replace everything with this document, read from a file.
+    Import(Document),
 }
 
 /// What the Undo of a message takes back.
@@ -75,12 +87,8 @@ pub struct App {
     /// The row checked by the last tap: holding another one checks all between them.
     pub range_start: Option<u64>,
     pub zoom: f32,
-    asked: Option<Ask>,
-    pub text_box: Option<TextBox>,
-    pub task_box: Option<TaskBox>,
-    pub confirm_delete: Option<Item>,
-    /// A file read for an import, waiting for a yes.
-    pub confirm_import: Option<Document>,
+    /// One at a time: see `App::can_open`.
+    pub dialog: Option<Dialog>,
     pub toast: Option<Toast>,
     pending_toast: Option<Msg>,
     /// The theme the system bars and egui's own widgets were last set to.
@@ -114,11 +122,7 @@ impl App {
             checked: HashSet::new(),
             range_start: None,
             zoom: 0.68,
-            asked: None,
-            text_box: None,
-            task_box: None,
-            confirm_delete: None,
-            confirm_import: None,
+            dialog: None,
             toast: None,
             pending_toast,
             shown_theme: None,
@@ -167,9 +171,12 @@ impl App {
         if let Some(ok) = platform::take_exported() {
             self.pending_toast = Some(if ok { Msg::Exported } else { Msg::ExportFailed });
         }
-        if let Some(data) = platform::take_import() {
+        // A file that arrives while a dialog is open waits until that is closed.
+        if self.can_open()
+            && let Some(data) = platform::take_import()
+        {
             match data.map(|d| store::parse(&d)) {
-                Some(Ok(doc)) => self.confirm_import = Some(doc),
+                Some(Ok(doc)) => self.dialog = Some(Dialog::Import(doc)),
                 Some(Err(Unusable::Unreadable)) => self.pending_toast = Some(Msg::ImportUnreadable),
                 Some(Err(Unusable::Newer)) => self.pending_toast = Some(Msg::ImportNewer),
                 None => self.pending_toast = Some(Msg::ImportFailed),
@@ -187,7 +194,6 @@ impl App {
         // These belong to the old document, whose ids mean other items in the new one.
         self.selected = None;
         self.checked.clear();
-        self.confirm_delete = None;
         self.toast = None;
         self.pending_toast = Some(Msg::Imported);
     }
@@ -206,7 +212,16 @@ impl App {
         self.toast = Some(Toast { text, undo, until: ctx.input(|i| i.time) + seconds });
     }
 
+    /// Whether no dialog is open. A second one would take the answer meant for the first, and on Android quick
+    /// taps can ask for one before the first is on screen.
+    fn can_open(&self) -> bool {
+        self.dialog.is_none()
+    }
+
     pub fn ask(&mut self, what: Ask) {
+        if !self.can_open() {
+            return;
+        }
         let (title, caption, initial, ok) = match what {
             Ask::AddTask(..) => (Msg::NewTask, "", "", Msg::Ok),
             Ask::AddGroup => (Msg::NewGroup, "", "", Msg::Ok),
@@ -214,19 +229,19 @@ impl App {
                 Some(g) => (Msg::GroupAdjustments, self.t(Msg::Name), g.name.as_str(), Msg::Save),
                 None => return,
             },
-            Ask::AdjustTask(id) => return self.adjust_task(id),
         };
-        let (title, ok, initial) = (self.t(title), self.t(ok), initial.to_owned());
-        self.asked = Some(what);
-        if !platform::ask_text(&self.theme(), title, caption, &initial, ok, self.t(Msg::Cancel)) {
-            self.text_box = Some(TextBox { title, caption, ok, fresh: initial.is_empty(), text: initial });
-        }
+        let (title, ok, text) = (self.t(title), self.t(ok), initial.to_owned());
+        let native = platform::ask_text(&self.theme(), title, caption, &text, ok, self.t(Msg::Cancel));
+        let text_box = (!native).then_some(TextBox { title, caption, ok, fresh: text.is_empty(), text });
+        self.dialog = Some(Dialog::Name(what, text_box));
     }
 
     /// Opens "Task adjustments", a window of its own, for the name and the date.
-    fn adjust_task(&mut self, id: u64) {
+    pub fn adjust_task(&mut self, id: u64) {
+        if !self.can_open() {
+            return;
+        }
         let Some((name, when)) = self.doc.task(id).map(|t| (t.title.clone(), t.when)) else { return };
-        self.asked = Some(Ask::AdjustTask(id));
         let texts = platform::TaskTexts {
             title: self.t(Msg::TaskAdjustments),
             name: self.t(Msg::Name),
@@ -236,14 +251,14 @@ impl App {
             save: self.t(Msg::Save),
             cancel: self.t(Msg::Cancel),
         };
-        if !platform::adjust_task(&self.theme(), &texts, &name, when, self.lang(), self.doc.settings.time_format) {
-            self.task_box = Some(TaskBox { name, when: when.map_or(String::new(), |w| w.to_string().replace('T', " ")) });
-        }
+        let native = platform::adjust_task(&self.theme(), &texts, &name, when, self.lang(), self.doc.settings.time_format);
+        let task_box = (!native).then(|| TaskBox { name, when: when.map_or(String::new(), |w| w.to_string().replace('T', " ")) });
+        self.dialog = Some(Dialog::Task(id, task_box));
     }
 
-    pub fn answer(&mut self, text: Option<String>) {
-        let (Some(asked), Some(text)) = (self.asked.take(), text) else { return };
-        let text = one_line(&text);
+    /// Does what the name was asked for.
+    pub fn answer(&mut self, asked: Ask, text: &str) {
+        let text = one_line(text);
         if text.is_empty() {
             return;
         }
@@ -251,16 +266,13 @@ impl App {
             Ask::AddTask(group, status) => self.selected = self.doc.add_task(group, status, &text).map(Item::Task),
             Ask::AddGroup => self.selected = Some(Item::Group(self.doc.add_group(&text))),
             Ask::AdjustGroup(id) => self.doc.rename(Item::Group(id), &text),
-            // Answered by `answer_task`.
-            Ask::AdjustTask(_) => return,
         }
         self.save();
     }
 
-    /// The answer of "Task adjustments"; `None` when cancelled.
-    pub fn answer_task(&mut self, answer: Option<(String, Option<DateTime>)>) {
-        let (Some(Ask::AdjustTask(id)), Some((name, when))) = (self.asked.take(), answer) else { return };
-        let name = one_line(&name);
+    /// Saves what was entered in "Task adjustments".
+    pub fn answer_task(&mut self, id: u64, name: &str, when: Option<DateTime>) {
+        let name = one_line(name);
         // A task can't be without a name: it keeps the old one.
         if !name.is_empty() {
             self.doc.rename(Item::Task(id), &name);
@@ -302,7 +314,7 @@ impl App {
     pub fn adjust_selected(&mut self, ctx: &egui::Context) {
         match self.selected {
             Some(Item::Group(id)) => self.ask(Ask::AdjustGroup(id)),
-            Some(Item::Task(id)) => self.ask(Ask::AdjustTask(id)),
+            Some(Item::Task(id)) => self.adjust_task(id),
             _ => self.say(ctx, Msg::SelectGroupOrTask, None),
         }
     }
@@ -319,7 +331,8 @@ impl App {
                     self.say(ctx, Msg::StatusEmpty, None);
                 }
             }
-            Some(item @ Item::Group(_)) => self.confirm_delete = Some(item),
+            Some(Item::Group(id)) if self.can_open() => self.dialog = Some(Dialog::DeleteGroup(id)),
+            Some(Item::Group(_)) => {}
             Some(item @ Item::Task(_)) => self.delete(ctx, item),
         }
     }
@@ -427,7 +440,9 @@ impl App {
             egui::Popup::close_all(ctx);
         } else if self.drag.take().is_some() {
             // Nothing moves.
-        } else if self.confirm_import.take().is_none() && self.confirm_delete.take().is_none() {
+        } else if matches!(self.dialog, Some(Dialog::DeleteGroup(_) | Dialog::Import(_))) {
+            self.dialog = None;
+        } else {
             platform::leave();
         }
     }
@@ -452,10 +467,16 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         if let Some(text) = platform::take_text() {
-            self.answer(text);
+            let asked = self.dialog.take_if(|d| matches!(d, Dialog::Name(..)));
+            if let (Some(Dialog::Name(ask, _)), Some(text)) = (asked, text) {
+                self.answer(ask, &text);
+            }
         }
         if let Some(answer) = platform::take_task() {
-            self.answer_task(answer);
+            let asked = self.dialog.take_if(|d| matches!(d, Dialog::Task(..)));
+            if let (Some(Dialog::Task(id, _)), Some((name, when))) = (asked, answer) {
+                self.answer_task(id, &name, when);
+            }
         }
         self.continue_files();
         // Android's Back.
