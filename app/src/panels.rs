@@ -781,11 +781,11 @@ impl App {
 
     /// "Task adjustments" of the preview. `MainActivity.adjustTask` draws the same in Java.
     fn task_dialog(&mut self, ui: &Ui) {
-        let Some(TaskBox { mut name, fresh }) = self.task_box.take() else { return };
+        let Some(TaskBox { mut name }) = self.task_box.take() else { return };
         let th = self.theme();
         let (enter, cancel, save) = self.dialog(ui, "task", self.t(Msg::TaskAdjustments), self.t(Msg::Save), |ui| {
             field_caption(ui, self.t(Msg::Name), th.text);
-            let enter = text_field(ui, &mut name, fresh);
+            let enter = text_field(ui, &mut name, false);
             ui.add_space(12.0);
             // Placeholder: tasks have no date yet.
             field_caption(ui, self.t(Msg::DateTime), th.text.gamma_multiply(0.5));
@@ -800,7 +800,7 @@ impl App {
         } else if cancel {
             self.answer(None);
         } else {
-            self.task_box = Some(TaskBox { name, fresh: false });
+            self.task_box = Some(TaskBox { name });
         }
     }
 }

@@ -290,10 +290,16 @@ public final class MainActivity extends NativeActivity {
         Window window = box.getWindow();
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         window.setLayout(dp(300), WindowManager.LayoutParams.WRAP_CONTENT);
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
-                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        // A new name is typed right away. One that is there already may be only looked at: no keyboard until a tap.
+        boolean typing = edit.length() == 0;
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                | (typing ? WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE
+                        : WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN));
+        // Something else must take the focus, or Android gives it to the field.
+        content.setFocusableInTouchMode(!typing);
+        content.setDefaultFocusHighlightEnabled(false);
         box.show();
-        edit.requestFocus();
+        (typing ? edit : content).requestFocus();
     }
 
     /** Called from Rust. The system's file picker gives access to the picked file only, so no permission is needed. */

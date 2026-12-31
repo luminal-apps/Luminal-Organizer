@@ -45,13 +45,13 @@ pub struct TextBox {
     pub caption: &'static str,
     pub ok: &'static str,
     pub text: String,
+    /// Focus the field: true at first for a new name, not for one that is there already.
     pub fresh: bool,
 }
 
 /// The preview's own "Task adjustments". On Android it is `MainActivity.adjustTask`.
 pub struct TaskBox {
     pub name: String,
-    pub fresh: bool,
 }
 
 pub struct App {
@@ -217,7 +217,7 @@ impl App {
         let (title, ok, initial) = (self.t(title), self.t(ok), initial.to_owned());
         self.asked = Some(what);
         if !platform::ask_text(&self.theme(), title, caption, &initial, ok, self.t(Msg::Cancel)) {
-            self.text_box = Some(TextBox { title, caption, ok, text: initial, fresh: true });
+            self.text_box = Some(TextBox { title, caption, ok, fresh: initial.is_empty(), text: initial });
         }
     }
 
@@ -234,7 +234,7 @@ impl App {
             cancel: self.t(Msg::Cancel),
         };
         if !platform::adjust_task(&self.theme(), &texts, &name) {
-            self.task_box = Some(TaskBox { name, fresh: true });
+            self.task_box = Some(TaskBox { name });
         }
     }
 
