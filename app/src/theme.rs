@@ -33,7 +33,7 @@ pub struct Theme {
 }
 
 pub const ACCENT: Color32 = Color32::from_rgb(0x37, 0x8e, 0xf0);
-/// The main button of a dialog: dark enough for white text.
+/// The main button of a dialog, and the pressed row of a menu: dark enough for white text.
 pub const BUTTON: Color32 = Color32::from_rgb(0x1b, 0x77, 0xd7);
 /// The cross of a dialog while it is pressed.
 pub const CLOSE: Color32 = Color32::from_rgb(0xc4, 0x2b, 0x1c);

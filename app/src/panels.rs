@@ -224,24 +224,48 @@ impl App {
         }
     }
 
+    /// The "…" button at the end of the tabs, and its menu. Both look like PhotoCraft's (craft-libs' `Menu` in its
+    /// comfortable sizes), with rows sized for fingers.
     fn panel_menu(&mut self, ui: &mut Ui, tabs: Rect) {
         let th = self.theme();
         let b = Rect::from_min_max(pos2(tabs.right() - 48.0, tabs.top()), tabs.max);
         let re = ui.interact(b, Id::unique("panel-menu"), Sense::click());
+        // The button stays pressed while its menu is open.
+        if re.is_pointer_button_down_on() || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&re)) {
+            ui.painter().rect_filled(b.shrink2(vec2(4.0, 3.0)), 6.0, th.pressed);
+        }
         for dx in [-5.0, 0.0, 5.0] {
             ui.painter().circle_filled(b.center() + vec2(dx, 0.0), 1.5, th.text);
         }
-        egui::Popup::menu(&re).show(|ui| {
-            ui.spacing_mut().button_padding = vec2(14.0, 12.0);
-            ui.set_min_width(180.0);
-            let item = |ui: &mut Ui, s: &str| ui.button(egui::RichText::new(s).font(font(15.0))).clicked();
+        let shadow = egui::Shadow { offset: [0, 6], blur: 20, spread: 0, color: Color32::from_black_alpha(th.shadow) };
+        let stroke = Stroke::new(1.0, th.border);
+        let frame = egui::Frame::NONE.fill(th.panel).stroke(stroke).corner_radius(8.0).shadow(shadow).inner_margin(8.0);
+        // Right under the button's face, and in line with the end of the tabs.
+        let menu = egui::Popup::menu(&re).align(egui::RectAlign::BOTTOM_END).gap(-3.0).frame(frame);
+        menu.show(|ui| {
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
             for (msg, open) in [(Msg::ExpandAll, true), (Msg::CollapseAll, false)] {
-                if item(ui, self.t(msg)) {
+                if self.menu_row(ui, msg) {
                     self.doc.set_all_open(open);
                     self.save();
                 }
             }
         });
+    }
+
+    /// One row of a menu. Returns whether it was tapped.
+    fn menu_row(&self, ui: &mut Ui, msg: Msg) -> bool {
+        // PhotoCraft's least width of a menu, without the padding, and its empty slot for a check mark at both ends.
+        const WIDTH: f32 = 224.0;
+        const SLOT: f32 = 24.0;
+        let (r, re) = ui.allocate_exact_size(vec2(WIDTH, ROW), Sense::click());
+        let mut ink = self.theme().text;
+        if re.is_pointer_button_down_on() {
+            ui.painter().rect_filled(r, 0.0, BUTTON);
+            ink = Color32::WHITE;
+        }
+        label(ui, r.left_center() + vec2(SLOT, 0.0), self.t(msg), font(15.0), ink, WIDTH - 2.0 * SLOT, 1);
+        re.clicked()
     }
 
     fn tree(&mut self, ui: &mut Ui, r: Rect) {
