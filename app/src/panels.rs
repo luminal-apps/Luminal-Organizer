@@ -17,7 +17,7 @@ const TITLE: f32 = 40.0;
 const STRIP: f32 = 50.0;
 const BAR: f32 = 50.0;
 /// The flyout buttons. The panels of one group share a tab bar, and a grip separates the groups.
-const GROUPS: [&[Tab]; 2] = [&[Tab::Actions, Tab::History], &[Tab::Settings, Tab::Info]];
+const GROUPS: [&[Tab]; 2] = [&[Tab::Actions, Tab::History], &[Tab::Info, Tab::Settings]];
 
 fn font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Proportional)
