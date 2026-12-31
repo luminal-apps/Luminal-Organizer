@@ -9,15 +9,12 @@ are not agreed on.
   shows a miniature, and the red frame the visible part.
   - *Suggested:* tapping the Navigator opens the canvas full screen, and Back returns to the panels.
   - Colour coding tasks in Active and in the canvas
-- **Date and time of a task**: an inactive field in "Task adjustments" (the half-filled circle, "adjustment layer", or a
-  double tap on the task). Native Android date time picker. 2 states of the picker wrapper: None, and the actual time
 - **Info tab**: has Export and Import; what else goes there is not decided.
 
 ## New features
 
 - **Day schedule from the wake-up time**: a function that adds a set of scheduled tasks counted from when you woke up.
   For example breakfast immediately, cooking after 5 hours, lunch after cooking.
-  - Needs the date and time of tasks first.
   - Open question: where to put it. An "fx" button would fit the style, but is too much for a single entry.
     *Suggested:* the "…" menu of the Actions panel until there are more functions, then an "fx" button.
 - **Inactive tasks move to Ideas**: an active task that has not been selected for a set time moves from Active to Ideas

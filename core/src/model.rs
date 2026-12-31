@@ -1,3 +1,4 @@
+use crate::DateTime;
 use crate::i18n::{Lang, Msg};
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +19,8 @@ impl Status {
 pub struct Task {
     pub id: u64,
     pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<DateTime>,
 }
 
 /// The tasks of one group that share a status.
@@ -72,12 +75,20 @@ pub enum ThemeId {
     Light,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TimeFormat {
+    #[default]
+    H24,
+    H12,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub theme: ThemeId,
     /// `None` follows the phone's language.
     pub language: Option<Lang>,
+    pub time_format: TimeFormat,
 }
 
 /// A row of the task tree.
@@ -259,7 +270,7 @@ impl Document {
     pub fn add_task(&mut self, group: u64, status: Status, title: &str) -> Option<u64> {
         self.group(group)?;
         let id = self.new_id();
-        self.push(group, status, Task { id, title: title.to_owned() });
+        self.push(group, status, Task { id, title: title.to_owned(), when: None });
         Some(id)
     }
 
@@ -359,6 +370,13 @@ impl Document {
                 }
             }
             Item::List(..) => {}
+        }
+    }
+
+    /// Sets the date and time of a task, or takes them away.
+    pub fn set_when(&mut self, task: u64, when: Option<DateTime>) {
+        if let Some(t) = self.task_mut(task) {
+            t.when = when;
         }
     }
 

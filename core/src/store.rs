@@ -119,6 +119,8 @@ mod tests {
         let g = d.groups[2].id;
         d.add_task(g, Status::Ideas, "Рисовать 🎨").unwrap();
         let gone = d.add_task(g, Status::Active, "Gone").unwrap();
+        d.set_when(gone, Some("2027-01-07T14:00".parse().unwrap()));
+        d.settings.time_format = crate::TimeFormat::H12;
         d.remove(Item::Task(gone));
         store.save(&d).unwrap();
         assert_eq!(store.load(Lang::En).unwrap().document, d);
@@ -152,6 +154,15 @@ mod tests {
         let d = parse(text.as_bytes()).unwrap();
         assert!(d.groups[0].open);
         assert_eq!(d.task(2).unwrap().title, "x");
+    }
+
+    #[test]
+    fn the_date_of_a_task_is_read_and_may_be_missing() {
+        let text = r#"{"version":1,"next_id":4,"groups":[{"id":1,"name":"A","ideas":{"tasks":[{"id":2,"title":"x"},{"id":3,"title":"y","when":"2027-01-07T14:00"}]}}],"settings":{"theme":"Dark","language":"En"}}"#;
+        let d = parse(text.as_bytes()).unwrap();
+        assert_eq!(d.task(2).unwrap().when, None);
+        assert_eq!(d.task(3).unwrap().when, "2027-01-07T14:00".parse().ok());
+        assert_eq!(d.settings.time_format, crate::TimeFormat::H24);
     }
 
     #[test]

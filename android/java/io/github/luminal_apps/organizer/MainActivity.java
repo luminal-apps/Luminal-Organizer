@@ -1,9 +1,14 @@
 package io.github.luminal_apps.organizer;
 
+import android.app.DatePickerDialog;
 import android.app.Dialog;
 import android.app.NativeActivity;
+import android.app.TimePickerDialog;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Typeface;
@@ -29,6 +34,7 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -38,6 +44,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Locale;
+import java.util.function.Consumer;
 
 /** The window the Rust code draws in, plus the few things only Java can do. */
 public final class MainActivity extends NativeActivity {
@@ -48,6 +58,12 @@ public final class MainActivity extends NativeActivity {
 
     /** The entered text, or null when cancelled. */
     private static native void onText(String text);
+
+    /** The name and date of "Task adjustments": a null name when cancelled, an empty date for none. */
+    private static native void onTask(String name, String when);
+
+    /** A date such as 2027-01-07T14:00 in the words of the app. */
+    private static native String dateText(String when, String language, boolean hours24);
 
     /** The parts of the window under system bars and cut-outs, in pixels. */
     private static native void onInsets(int left, int top, int right, int bottom);
@@ -66,6 +82,8 @@ public final class MainActivity extends NativeActivity {
     private static final int MAX_IMPORT = 16 << 20;
 
     private Dialog dialog;
+    /** The date or time picker over the dialog. */
+    private Dialog picker;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -115,6 +133,9 @@ public final class MainActivity extends NativeActivity {
 
     @Override
     protected void onDestroy() {
+        if (picker != null) {
+            picker.dismiss();
+        }
         if (dialog != null) {
             dialog.dismiss();
         }
@@ -158,17 +179,20 @@ public final class MainActivity extends NativeActivity {
             }
             EditText edit = textField(initial, colors);
             addField(content, edit, caption.isEmpty() ? 12 : 6);
-            showDialog(content, edit, ok, cancel, colors);
+            showDialog(content, edit, ok, cancel, colors, MainActivity::onText);
         });
     }
 
     /**
-     * Called from Rust: "Task adjustments", the same as `App::task_dialog`. The date is a placeholder.
+     * Called from Rust: "Task adjustments", the same as `App::task_dialog`.
      *
+     * @param when a date such as 2027-01-07T14:00, or empty
+     * @param language the app's, for the pickers
      * @param colors as in askText
      */
-    void adjustTask(String title, String nameCaption, String name, String dateCaption, String date,
-            String save, String cancel, int[] colors) {
+    void adjustTask(String title, String nameCaption, String name, String dateCaption, String when,
+            String noDate, String clearDate, String save, String cancel, String language, int[] colors,
+            boolean light, boolean hours24) {
         runOnUiThread(() -> {
             if (isFinishing() || (dialog != null && dialog.isShowing())) {
                 return;
@@ -178,16 +202,78 @@ public final class MainActivity extends NativeActivity {
             EditText edit = textField(name, colors);
             addField(content, edit, 6);
 
-            addCaption(content, dateCaption, colors).setAlpha(0.5f);
-            TextView inactive = label(date, 16, Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf"), colors[4]);
-            inactive.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            inactive.setPadding(dp(10), 0, dp(10), 0);
-            inactive.setBackground(box(Color.TRANSPARENT, colors[2]));
-            inactive.setAlpha(0.5f);
-            inactive.setEnabled(false);
-            addField(content, inactive, 6);
-            showDialog(content, edit, save, cancel, colors);
+            addCaption(content, dateCaption, colors);
+            int sunken = colors[1], edge = colors[2], pressed = colors[3], ink = colors[4];
+            Typeface regular = Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf");
+            TextView date = label("", 16, regular, ink);
+            date.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            date.setPadding(dp(10), 0, 0, 0);
+            ImageView clear = new ImageView(this);
+            clear.setImageResource(R.drawable.ic_clear);
+            clear.setColorFilter(ink);
+            clear.setScaleType(ImageView.ScaleType.CENTER);
+            clear.setBackground(states(box(Color.TRANSPARENT, Color.TRANSPARENT), box(pressed, edge)));
+            clear.setContentDescription(clearDate);
+            LinearLayout field = new LinearLayout(this);
+            field.setBackground(states(box(sunken, edge), box(pressed, edge)));
+            field.addView(date, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1));
+            field.addView(clear, new LinearLayout.LayoutParams(dp(44), LinearLayout.LayoutParams.MATCH_PARENT));
+            addField(content, field, 6);
+
+            String[] chosen = {when};
+            Runnable show = () -> {
+                boolean none = chosen[0].isEmpty();
+                date.setText(none ? noDate : dateText(chosen[0], language, hours24));
+                clear.setVisibility(none ? View.GONE : View.VISIBLE);
+            };
+            show.run();
+            clear.setOnClickListener(view -> {
+                chosen[0] = "";
+                show.run();
+            });
+            field.setOnClickListener(view -> pickDateTime(chosen[0], language, light, hours24, picked -> {
+                chosen[0] = picked;
+                show.run();
+            }));
+            showDialog(content, edit, save, cancel, colors, text -> onTask(text, chosen[0]));
         });
+    }
+
+    /** Android's date picker, then its time picker. Cancelling either one changes nothing. */
+    private void pickDateTime(String when, String language, boolean light, boolean hours24, Consumer<String> done) {
+        if (picker != null && picker.isShowing()) {
+            return;
+        }
+        LocalDateTime start = when.isEmpty()
+                ? LocalDateTime.now().truncatedTo(ChronoUnit.HOURS).plusHours(1) : LocalDateTime.parse(when);
+        Context context = inLanguage(language);
+        int style = light ? R.style.PickerLight : R.style.PickerDark;
+        picker = new DatePickerDialog(context, style, (dateView, year, month, day) -> {
+            // Android counts months from 0.
+            LocalDate date = LocalDate.of(year, month + 1, day);
+            picker = new TimePickerDialog(context, style,
+                    (timeView, hour, minute) -> done.accept(date.atTime(hour, minute).toString()),
+                    start.getHour(), start.getMinute(), hours24);
+            picker.show();
+        }, start.getYear(), start.getMonthValue() - 1, start.getDayOfMonth());
+        picker.show();
+    }
+
+    /** For Android's own windows: they follow the phone's language, and the app may be set to another one. */
+    private Context inLanguage(String language) {
+        Locale phone = Resources.getSystem().getConfiguration().getLocales().get(0);
+        // The country stays: it decides which day a week starts with.
+        Locale locale = phone.getLanguage().equals(language) ? phone
+                : new Locale.Builder().setLanguage(language).setRegion(phone.getCountry()).build();
+        // The pickers take some of their words from here instead of the context.
+        Locale.setDefault(locale);
+        Configuration change = new Configuration();
+        // Zero means unchanged; a new Configuration has 1, which would undo the phone's text size.
+        change.fontScale = 0;
+        change.setLocale(locale);
+        ContextThemeWrapper context = new ContextThemeWrapper(this, 0);
+        context.applyOverrideConfiguration(change);
+        return context;
     }
 
     /** The inside of a dialog, with its title. */
@@ -253,8 +339,9 @@ public final class MainActivity extends NativeActivity {
         return edit;
     }
 
-    /** Adds the buttons and shows the dialog. The text of `edit` is the answer. */
-    private void showDialog(LinearLayout content, EditText edit, String ok, String cancel, int[] colors) {
+    /** Adds the buttons and shows the dialog. The answer is the text of `edit`, or null when cancelled. */
+    private void showDialog(LinearLayout content, EditText edit, String ok, String cancel, int[] colors,
+            Consumer<String> answer) {
         int panel = colors[0], edge = colors[2], pressed = colors[3], ink = colors[4], main = colors[5];
         Typeface regular = Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf");
         TextView no = button(cancel, regular, ink, box(panel, edge), box(pressed, edge));
@@ -280,7 +367,7 @@ public final class MainActivity extends NativeActivity {
         box.setContentView(scroll);
         // A stray tap must not throw away what was typed; Back and Cancel do.
         box.setCanceledOnTouchOutside(false);
-        box.setOnDismissListener(d -> onText(accepted[0] ? edit.getText().toString() : null));
+        box.setOnDismissListener(d -> answer.accept(accepted[0] ? edit.getText().toString() : null));
         no.setOnClickListener(view -> box.dismiss());
         yes.setOnClickListener(view -> {
             accepted[0] = true;
@@ -413,10 +500,14 @@ public final class MainActivity extends NativeActivity {
 
     private TextView button(String text, Typeface font, int color, Drawable idle, Drawable pressed) {
         TextView button = label(text, 15, font, color);
+        button.setBackground(states(idle, pressed));
+        return button;
+    }
+
+    private static Drawable states(Drawable idle, Drawable pressed) {
         StateListDrawable background = new StateListDrawable();
         background.addState(new int[] {android.R.attr.state_pressed}, pressed);
         background.addState(new int[0], idle);
-        button.setBackground(background);
-        return button;
+        return background;
     }
 }

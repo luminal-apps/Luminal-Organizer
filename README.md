@@ -18,19 +18,21 @@ Tasks live in groups (Work, Life, Hobby and your own), each with three statuses.
 | Folder | New group |
 | Plus | New task in the selected status, or in Ideas if a group is selected |
 | Bin | Delete a task, a group, or all tasks of a status, with Undo |
-| Half-filled circle | Adjustments: rename the selected group or task (a task's date and time: not made yet) |
+| Half-filled circle | Adjustments: rename the selected group or task, and set a task's date and time |
 
 Tap an arrow or double-tap a group to fold it, and double-tap a task for its adjustments.
 Hold a task or a group and drag it to move it; a blue line shows where it will land. Tasks can go to any status
 and group, and dropped on a folded group they go to its Ideas.
-Settings has four interface brightnesses and two languages, English and Russian. Info has Export and Import:
-all tasks and settings as one JSON file, for a backup or another phone. Import replaces what is in the app.
+A task can have a date and time, chosen with Android's own pickers and shown at the right of its row.
+Settings has four interface brightnesses, two languages, English and Russian, and 24-hour or 12-hour time.
+Info has Export and Import: all tasks and settings as one JSON file, for a backup or another phone. Import replaces
+what is in the app.
 
 History lists the deleted tasks, also those of deleted groups, with the latest on top. Tap one to put it back
 in its group and status, with Undo. The bin deletes the checked ones for good, without asking, and the frame
 checks or unchecks all. To check several in a row, tap the checkbox of the first and hold the last.
 
-Not made yet: the canvas behind the navigator and the date and time of tasks. These and further plans are in [Roadmap.md](Roadmap.md).
+Not made yet: the canvas behind the navigator. This and further plans are in [Roadmap.md](Roadmap.md).
 
 ## Build
 
@@ -51,6 +53,6 @@ The APK is signed with Android's debug key unless `KEYSTORE`, `KEYSTORE_PASS` an
 
 - `core/`: tasks, storage (one JSON file) and translations, without any UI.
 - `app/`: the interface, drawn with [egui](https://github.com/emilk/egui).
-- `android/`: the manifest, resources and a small Java activity for text entry and system bars.
+- `android/`: the manifest, resources and a small Java activity for text entry, date pickers and system bars.
 
 Third-party icons, fonts and colours are listed in [app/assets/ATTRIBUTION.md](app/assets/ATTRIBUTION.md).

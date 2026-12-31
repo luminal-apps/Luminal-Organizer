@@ -2,6 +2,7 @@
 //! has no native text box, so the app shows its own there.
 use crate::theme::Theme;
 use eframe::egui::Context;
+use organizer_core::DateTime;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 /// What arrived from the system since the last frame.
@@ -9,6 +10,8 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 struct Inbox {
     /// `Some(None)`: the text box was cancelled.
     text: Option<Option<String>>,
+    /// The name and date from "Task adjustments". `Some(None)`: cancelled.
+    task: Option<Option<(String, Option<DateTime>)>>,
     /// Left, top, right, bottom, in pixels.
     insets: [i32; 4],
     /// The place picked for an export, as the system names it.
@@ -25,13 +28,16 @@ pub struct TaskTexts {
     pub title: &'static str,
     pub name: &'static str,
     pub date: &'static str,
-    /// Stands in the inactive date field.
-    pub date_value: &'static str,
+    /// Stands in the date field when there is no date.
+    pub no_date: &'static str,
+    /// What the cross in the date field does, for screen readers.
+    pub clear_date: &'static str,
     pub save: &'static str,
     pub cancel: &'static str,
 }
 
-static INBOX: Mutex<Inbox> = Mutex::new(Inbox { text: None, insets: [0; 4], export_to: None, exported: None, import: None });
+static INBOX: Mutex<Inbox> =
+    Mutex::new(Inbox { text: None, task: None, insets: [0; 4], export_to: None, exported: None, import: None });
 static CTX: OnceLock<Context> = OnceLock::new();
 
 fn inbox() -> MutexGuard<'static, Inbox> {
@@ -44,6 +50,10 @@ pub fn set_context(ctx: &Context) {
 
 pub fn take_text() -> Option<Option<String>> {
     inbox().text.take()
+}
+
+pub fn take_task() -> Option<Option<(String, Option<DateTime>)>> {
+    inbox().task.take()
 }
 
 pub fn take_export_target() -> Option<String> {
@@ -66,12 +76,20 @@ pub fn insets() -> [i32; 4] {
 #[cfg(not(target_os = "android"))]
 mod sys {
     use super::{TaskTexts, Theme, inbox};
+    use organizer_core::{DateTime, Lang, TimeFormat};
 
     /// False: there is no native text box here.
     pub fn ask_text(_theme: &Theme, _title: &str, _caption: &str, _initial: &str, _ok: &str, _cancel: &str) -> bool {
         false
     }
-    pub fn adjust_task(_theme: &Theme, _texts: &TaskTexts, _name: &str) -> bool {
+    pub fn adjust_task(
+        _theme: &Theme,
+        _texts: &TaskTexts,
+        _name: &str,
+        _when: Option<DateTime>,
+        _lang: Lang,
+        _format: TimeFormat,
+    ) -> bool {
         false
     }
     pub fn set_light_bars(_light: bool) {}
@@ -98,8 +116,9 @@ mod sys {
     use super::{CTX, TaskTexts, Theme, inbox};
     use crate::theme::BUTTON;
     use jni::objects::{JByteArray, JClass, JObject, JString, JValue};
-    use jni::sys::{jboolean, jint};
+    use jni::sys::{jboolean, jint, jstring};
     use jni::{JNIEnv, JavaVM};
+    use organizer_core::{DateTime, Lang, TimeFormat, i18n};
     use std::sync::OnceLock;
     use winit::platform::android::activity::AndroidApp;
 
@@ -128,15 +147,17 @@ mod sys {
     }
 
     pub fn ask_text(theme: &Theme, title: &str, caption: &str, initial: &str, ok: &str, cancel: &str) -> bool {
-        open_box("askText", theme, &[title, caption, initial, ok, cancel])
+        open_box("askText", theme, &[title, caption, initial, ok, cancel], &[])
     }
 
-    pub fn adjust_task(theme: &Theme, t: &TaskTexts, name: &str) -> bool {
-        open_box("adjustTask", theme, &[t.title, t.name, name, t.date, t.date_value, t.save, t.cancel])
+    pub fn adjust_task(theme: &Theme, t: &TaskTexts, name: &str, when: Option<DateTime>, lang: Lang, format: TimeFormat) -> bool {
+        let when = when.map_or(String::new(), String::from);
+        let texts = [t.title, t.name, name, t.date, &when, t.no_date, t.clear_date, t.save, t.cancel, lang.code()];
+        open_box("adjustTask", theme, &texts, &[theme.light, format == TimeFormat::H24])
     }
 
-    /// Calls a method of `MainActivity` that takes these texts, then the colours.
-    fn open_box(method: &str, theme: &Theme, texts: &[&str]) -> bool {
+    /// Calls a method of `MainActivity` that takes these texts, then the colours, then these flags.
+    fn open_box(method: &str, theme: &Theme, texts: &[&str], flags: &[bool]) -> bool {
         with_activity(|env, activity| {
             let mut args = Vec::new();
             for s in texts {
@@ -149,7 +170,8 @@ mod sys {
             env.set_int_array_region(&array, 0, &colors)?;
             let mut args: Vec<JValue> = args.iter().map(|s| JValue::Object(s)).collect();
             args.push(JValue::Object(&array));
-            let signature = format!("({}[I)V", "Ljava/lang/String;".repeat(texts.len()));
+            args.extend(flags.iter().map(|f| JValue::Bool((*f).into())));
+            let signature = format!("({}[I{})V", "Ljava/lang/String;".repeat(texts.len()), "Z".repeat(flags.len()));
             env.call_method(activity, method, signature, &args)?;
             Ok(())
         })
@@ -226,6 +248,35 @@ mod sys {
         let text = if text.is_null() { None } else { env.get_string(&text).ok().map(String::from) };
         inbox().text = Some(text);
         wake();
+    }
+
+    #[unsafe(no_mangle)]
+    extern "system" fn Java_io_github_luminal_1apps_organizer_MainActivity_onTask(
+        mut env: JNIEnv,
+        _: JClass,
+        name: JString,
+        when: JString,
+    ) {
+        let name = if name.is_null() { None } else { env.get_string(&name).ok().map(String::from) };
+        let when = env.get_string(&when).ok().and_then(|w| String::from(w).parse().ok());
+        inbox().task = Some(name.map(|name| (name, when)));
+        wake();
+    }
+
+    /// The date as the field shows it.
+    #[unsafe(no_mangle)]
+    extern "system" fn Java_io_github_luminal_1apps_organizer_MainActivity_dateText(
+        mut env: JNIEnv,
+        _: JClass,
+        when: JString,
+        lang: JString,
+        hours24: jboolean,
+    ) -> jstring {
+        let mut read = |s: &JString| env.get_string(s).map(String::from).unwrap_or_default();
+        let (when, lang) = (read(&when), Lang::from_code(&read(&lang)));
+        let format = if hours24 != 0 { TimeFormat::H24 } else { TimeFormat::H12 };
+        let text = when.parse().map_or(String::new(), |when| i18n::date_time(lang, format, when, true));
+        env.new_string(text).map_or(std::ptr::null_mut(), |s| s.into_raw())
     }
 
     #[unsafe(no_mangle)]

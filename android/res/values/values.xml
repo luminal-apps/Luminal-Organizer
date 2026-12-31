@@ -14,4 +14,11 @@
         <item name="android:colorControlActivated">#378EF0</item>
         <item name="android:textColorHighlight">#66378EF0</item>
     </style>
+    <!-- Android's date and time pickers, with the app's accent. -->
+    <style name="PickerDark" parent="@android:style/Theme.DeviceDefault.Dialog.Alert">
+        <item name="android:colorAccent">#378EF0</item>
+    </style>
+    <style name="PickerLight" parent="@android:style/Theme.DeviceDefault.Light.Dialog.Alert">
+        <item name="android:colorAccent">#1473E6</item>
+    </style>
 </resources>

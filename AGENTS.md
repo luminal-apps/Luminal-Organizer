@@ -31,7 +31,7 @@ Luminal Organizer is a task organizer for Android phones with the look of an ima
 | `app/src/drag.rs` | Where a dragged task or group lands |
 | `app/src/platform.rs` | Calls between Rust and Java |
 | `app/src/touch.rs` | Repairs touch events, see below |
-| `android/java/…/MainActivity.java` | Text box, system bars, file picker, leaving the app |
+| `android/java/…/MainActivity.java` | Text box, date and time pickers, system bars, file picker, leaving the app |
 | `scripts/build-apk.sh` | Builds and signs the APK without Gradle |
 
 ## Things that are easy to break
@@ -40,6 +40,8 @@ Luminal Organizer is a task organizer for Android phones with the look of an ima
   "Task adjustments" is a window of its own (`MainActivity.adjustTask`, `App::task_dialog`). The Java boxes and
   `App::dialog` in `panels.rs` draw the same design: change both. The colour array has the same order
   in `platform.rs` and in Java.
+- **Dates** are the wall clock's, without a time zone, stored as `2027-01-07T14:00` (`core/src/when.rs`). Only
+  `i18n::date_time` puts them in words; Java asks it through `dateText`.
 - **JNI names:** the `Java_io_github_luminal_1apps_organizer_…` functions must match the Java package, class and method.
 - **Back:** winit takes the key, so `App::back` handles it. The text box handles its own. `enableOnBackInvokedCallback`
   stays `false`: winit doesn't support the newer Back system.

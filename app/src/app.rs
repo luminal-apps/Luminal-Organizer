@@ -3,7 +3,7 @@ use crate::drag::{Drag, Place};
 use crate::{icons::Icons, platform, theme, touch::DoubleTap};
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily, Rect, pos2};
 use organizer_core::{
-    Document, Item, Lang, Moved, Msg, Removed, Restored, Status, ThemeId,
+    DateTime, Document, Item, Lang, Moved, Msg, Removed, Restored, Status, ThemeId, TimeFormat,
     i18n::task_count,
     store::{self, Store, Unusable},
 };
@@ -52,6 +52,8 @@ pub struct TextBox {
 /// The preview's own "Task adjustments". On Android it is `MainActivity.adjustTask`.
 pub struct TaskBox {
     pub name: String,
+    /// The date and time as typed; empty for none.
+    pub when: String,
 }
 
 pub struct App {
@@ -221,26 +223,27 @@ impl App {
         }
     }
 
-    /// Opens "Task adjustments", a window of its own: it will have more than a name.
+    /// Opens "Task adjustments", a window of its own, for the name and the date.
     fn adjust_task(&mut self, id: u64) {
-        let Some(name) = self.doc.task(id).map(|t| t.title.clone()) else { return };
+        let Some((name, when)) = self.doc.task(id).map(|t| (t.title.clone(), t.when)) else { return };
         self.asked = Some(Ask::AdjustTask(id));
         let texts = platform::TaskTexts {
             title: self.t(Msg::TaskAdjustments),
             name: self.t(Msg::Name),
             date: self.t(Msg::DateTime),
-            date_value: self.t(Msg::ComingLater),
+            no_date: self.t(Msg::NoDate),
+            clear_date: self.t(Msg::ClearDate),
             save: self.t(Msg::Save),
             cancel: self.t(Msg::Cancel),
         };
-        if !platform::adjust_task(&self.theme(), &texts, &name) {
-            self.task_box = Some(TaskBox { name });
+        if !platform::adjust_task(&self.theme(), &texts, &name, when, self.lang(), self.doc.settings.time_format) {
+            self.task_box = Some(TaskBox { name, when: when.map_or(String::new(), |w| w.to_string().replace('T', " ")) });
         }
     }
 
     pub fn answer(&mut self, text: Option<String>) {
         let (Some(asked), Some(text)) = (self.asked.take(), text) else { return };
-        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let text = one_line(&text);
         if text.is_empty() {
             return;
         }
@@ -248,8 +251,21 @@ impl App {
             Ask::AddTask(group, status) => self.selected = self.doc.add_task(group, status, &text).map(Item::Task),
             Ask::AddGroup => self.selected = Some(Item::Group(self.doc.add_group(&text))),
             Ask::AdjustGroup(id) => self.doc.rename(Item::Group(id), &text),
-            Ask::AdjustTask(id) => self.doc.rename(Item::Task(id), &text),
+            // Answered by `answer_task`.
+            Ask::AdjustTask(_) => return,
         }
+        self.save();
+    }
+
+    /// The answer of "Task adjustments"; `None` when cancelled.
+    pub fn answer_task(&mut self, answer: Option<(String, Option<DateTime>)>) {
+        let (Some(Ask::AdjustTask(id)), Some((name, when))) = (self.asked.take(), answer) else { return };
+        let name = one_line(&name);
+        // A task can't be without a name: it keeps the old one.
+        if !name.is_empty() {
+            self.doc.rename(Item::Task(id), &name);
+        }
+        self.doc.set_when(id, when);
         self.save();
     }
 
@@ -421,6 +437,11 @@ impl App {
         self.save();
     }
 
+    pub fn set_time_format(&mut self, format: TimeFormat) {
+        self.doc.settings.time_format = format;
+        self.save();
+    }
+
     pub fn set_language(&mut self, lang: Option<Lang>) {
         self.doc.settings.language = lang;
         self.save();
@@ -432,6 +453,9 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         if let Some(text) = platform::take_text() {
             self.answer(text);
+        }
+        if let Some(answer) = platform::take_task() {
+            self.answer_task(answer);
         }
         self.continue_files();
         // Android's Back.
@@ -475,6 +499,11 @@ impl eframe::App for App {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         self.theme().panel.to_normalized_gamma_f32()
     }
+}
+
+/// A name as typed, without line breaks and spare spaces.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The theme for what egui draws itself: menus, dialogs and their buttons.

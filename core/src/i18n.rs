@@ -1,3 +1,4 @@
+use crate::{DateTime, TimeFormat};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -7,6 +8,14 @@ pub enum Lang {
 }
 
 impl Lang {
+    /// The code of the language: `en` or `ru`.
+    pub fn code(self) -> &'static str {
+        match self {
+            Lang::En => "en",
+            Lang::Ru => "ru",
+        }
+    }
+
     /// From a code such as `ru` or `en-GB`; English for every language without a translation.
     pub fn from_code(code: &str) -> Lang {
         if code.to_ascii_lowercase().starts_with("ru") { Lang::Ru } else { Lang::En }
@@ -61,13 +70,17 @@ messages! {
     GroupAdjustments: "Group adjustments", "Коррекция группы";
     TaskAdjustments: "Task adjustments", "Коррекция задачи";
     DateTime: "Date and time", "Дата и время";
-    ComingLater: "Coming later", "Появится позже";
+    NoDate: "None", "Нет";
+    ClearDate: "Set to None", "Убрать дату и время";
     SelectGroupOrTask: "Select a group or task first", "Сначала выберите группу или задачу";
     Name: "Name", "Название";
     Save: "Save", "Сохранить";
     Theme: "Color theme", "Цветовая тема";
     Language: "Language", "Язык";
     LanguageSystem: "Phone language", "Язык телефона";
+    TimeFormat: "Time format", "Формат времени";
+    Hours24: "24-hour", "24-часовой";
+    Hours12: "12-hour", "12-часовой";
     NewTask: "New task", "Новая задача";
     NewGroup: "New group", "Новая группа";
     ExpandAll: "Expand all", "Развернуть все";
@@ -103,9 +116,40 @@ pub fn task_count(lang: Lang, n: usize) -> String {
     format!("{n} {word}")
 }
 
+/// "7 Jan 14:00", or with the year "7 Jan 2027, 2:00 PM".
+pub fn date_time(lang: Lang, format: TimeFormat, when: DateTime, with_year: bool) -> String {
+    let months = match lang {
+        Lang::En => ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+        Lang::Ru => ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"],
+    };
+    let DateTime { year, month, day, hour, minute } = when;
+    let month = months[usize::from(month) - 1];
+    let year = if with_year { format!(" {year},") } else { String::new() };
+    let time = match format {
+        TimeFormat::H24 => format!("{hour:02}:{minute:02}"),
+        TimeFormat::H12 => {
+            let half = if hour < 12 { "AM" } else { "PM" };
+            format!("{}:{minute:02} {half}", (hour + 11) % 12 + 1)
+        }
+    };
+    format!("{day} {month}{year} {time}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dates_follow_the_language_and_the_time_format() {
+        let show = |s: &str, lang, format, year| date_time(lang, format, s.parse().unwrap(), year);
+        let (h24, h12) = (TimeFormat::H24, TimeFormat::H12);
+        assert_eq!(show("2027-01-07T14:00", Lang::En, h24, false), "7 Jan 14:00");
+        assert_eq!(show("2027-01-07T14:00", Lang::En, h12, true), "7 Jan 2027, 2:00 PM");
+        assert_eq!(show("2027-05-31T09:05", Lang::Ru, h24, true), "31 мая 2027, 09:05");
+        assert_eq!(show("2027-12-01T00:30", Lang::En, h12, false), "1 Dec 12:30 AM");
+        assert_eq!(show("2027-12-01T12:00", Lang::En, h12, false), "1 Dec 12:00 PM");
+        assert_eq!(show("2027-12-01T23:59", Lang::Ru, h12, false), "1 дек 11:59 PM");
+    }
 
     #[test]
     fn russian_counts_agree_with_the_number() {

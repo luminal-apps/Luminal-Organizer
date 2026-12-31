@@ -9,8 +9,8 @@ use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
     self, Align2, Color32, FontFamily, FontId, Id, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
 };
-use organizer_core::i18n::task_count;
-use organizer_core::{Item, Lang, Msg, Status};
+use organizer_core::i18n::{date_time, task_count};
+use organizer_core::{DateTime, Item, Lang, Msg, Status, TimeFormat};
 
 const ROW: f32 = 44.0;
 const TAB: f32 = 38.0;
@@ -372,19 +372,20 @@ impl App {
         let row = ui.interact(r, Id::unique(("row", item)), Sense::click());
 
         // What the row says, copied out so that the taps below can change the document.
-        let (name, count, open, indent) = match item {
+        let (name, side, open, indent) = match item {
             Item::Group(id) => {
                 let Some(g) = self.doc.group(id) else { return false };
-                (g.name.clone(), Some(g.task_count()), Some(g.open && !self.drags_group()), 0.0)
+                (g.name.clone(), Some(task_count(lang, g.task_count())), Some(g.open && !self.drags_group()), 0.0)
             }
             Item::List(id, s) => {
                 let Some(g) = self.doc.group(id) else { return false };
                 let l = g.list(s);
-                (status_name(s, lang).to_owned(), Some(l.tasks.len()), None, 22.0)
+                (status_name(s, lang).to_owned(), Some(task_count(lang, l.tasks.len())), None, 22.0)
             }
             Item::Task(id) => {
                 let Some(t) = self.doc.task(id) else { return false };
-                (t.title.clone(), None, None, 22.0)
+                let when = t.when.map(|w| date_time(lang, self.doc.settings.time_format, w, false));
+                (t.title.clone(), when, None, 22.0)
             }
         };
 
@@ -399,8 +400,8 @@ impl App {
         let left = r.left() + 14.0 + indent;
         let mut x = left;
         let mut right = r.right() - 12.0;
-        if let Some(n) = count {
-            let g = text(ui, &task_count(lang, n), font(13.0), th.muted, 120.0, 1);
+        if let Some(side) = side {
+            let g = text(ui, &side, font(13.0), th.muted, 120.0, 1);
             right -= g.size().x;
             ui.painter().galley(pos2(right, mid - g.size().y / 2.0), g, th.muted);
             right -= 8.0;
@@ -612,6 +613,19 @@ impl App {
         });
     }
 
+    /// One of several choices in a panel. True when tapped and not the current one yet.
+    fn choice(&self, ui: &mut Ui, name: &str, current: bool) -> bool {
+        let th = self.theme();
+        let (row, re) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+        let c = pos2(row.left() + 12.0, row.center().y);
+        ui.painter().circle_stroke(c, 9.0, Stroke::new(1.5, if current { ACCENT } else { th.edge }));
+        if current {
+            ui.painter().circle_filled(c, 5.0, ACCENT);
+        }
+        label(ui, pos2(row.left() + 34.0, c.y), name, font(16.0), th.text, row.width() - 34.0, 1);
+        re.clicked() && !current
+    }
+
     fn settings(&mut self, ui: &mut Ui, r: Rect) {
         let th = self.theme();
         ui.scope_builder(UiBuilder::new().max_rect(r.shrink2(vec2(14.0, 0.0))), |ui| {
@@ -635,16 +649,14 @@ impl App {
                 for (name, value) in
                     [(self.t(Msg::LanguageSystem), None), ("English", Some(Lang::En)), ("Русский", Some(Lang::Ru))]
                 {
-                    let (row, re) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-                    let current = self.doc.settings.language == value;
-                    let c = pos2(row.left() + 12.0, row.center().y);
-                    ui.painter().circle_stroke(c, 9.0, Stroke::new(1.5, if current { ACCENT } else { th.edge }));
-                    if current {
-                        ui.painter().circle_filled(c, 5.0, ACCENT);
-                    }
-                    label(ui, pos2(row.left() + 34.0, c.y), name, font(16.0), th.text, row.width() - 34.0, 1);
-                    if re.clicked() && !current {
+                    if self.choice(ui, name, self.doc.settings.language == value) {
                         self.set_language(value);
+                    }
+                }
+                self.heading(ui, Msg::TimeFormat);
+                for (msg, value) in [(Msg::Hours24, TimeFormat::H24), (Msg::Hours12, TimeFormat::H12)] {
+                    if self.choice(ui, self.t(msg), self.doc.settings.time_format == value) {
+                        self.set_time_format(value);
                     }
                 }
             });
@@ -779,28 +791,25 @@ impl App {
         self.task_dialog(ui);
     }
 
-    /// "Task adjustments" of the preview. `MainActivity.adjustTask` draws the same in Java.
+    /// "Task adjustments" of the preview. `MainActivity.adjustTask` draws the same in Java, but with Android's
+    /// date and time pickers: here the date is typed, as 2027-01-07 14:00.
     fn task_dialog(&mut self, ui: &Ui) {
-        let Some(TaskBox { mut name }) = self.task_box.take() else { return };
+        let Some(TaskBox { mut name, mut when }) = self.task_box.take() else { return };
         let th = self.theme();
         let (enter, cancel, save) = self.dialog(ui, "task", self.t(Msg::TaskAdjustments), self.t(Msg::Save), |ui| {
             field_caption(ui, self.t(Msg::Name), th.text);
             let enter = text_field(ui, &mut name, false);
             ui.add_space(12.0);
-            // Placeholder: tasks have no date yet.
-            field_caption(ui, self.t(Msg::DateTime), th.text.gamma_multiply(0.5));
-            let (r, _) = ui.allocate_exact_size(vec2(268.0, 40.0), Sense::hover());
-            ui.painter().rect_stroke(r, 3.0, Stroke::new(1.0, th.edge.gamma_multiply(0.5)), StrokeKind::Inside);
-            let at = r.left_center() + vec2(10.0, 0.0);
-            label(ui, at, self.t(Msg::ComingLater), font(16.0), th.text.gamma_multiply(0.5), 248.0, 1);
-            enter
+            field_caption(ui, self.t(Msg::DateTime), th.text);
+            text_field(ui, &mut when, false) || enter
         });
-        if save || enter {
-            self.answer(Some(name));
-        } else if cancel {
-            self.answer(None);
-        } else {
-            self.task_box = Some(TaskBox { name });
+        let typed = when.trim();
+        let date = if typed.is_empty() { Some(None) } else { typed.parse::<DateTime>().ok().map(Some) };
+        match date {
+            Some(date) if save || enter => self.answer_task(Some((name, date))),
+            _ if cancel => self.answer_task(None),
+            // Also when the date can't be read.
+            _ => self.task_box = Some(TaskBox { name, when }),
         }
     }
 }
