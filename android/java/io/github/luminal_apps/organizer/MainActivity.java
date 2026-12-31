@@ -333,10 +333,13 @@ public final class MainActivity extends NativeActivity {
     private EditText textField(String initial, int[] colors) {
         int fill = colors[1], edge = colors[2], ink = colors[4];
         EditText edit = new EditText(new ContextThemeWrapper(this, R.style.Dialog)) {
-            /** One Back closes the box, where Android would only hide the keyboard at first. */
+            /**
+             * One Back closes the box for a new name, keyboard and all. In the adjustments the first Back only
+             * hides the keyboard, as usual in Android.
+             */
             @Override
             public boolean onKeyPreIme(int code, KeyEvent event) {
-                if (code != KeyEvent.KEYCODE_BACK) {
+                if (!initial.isEmpty() || code != KeyEvent.KEYCODE_BACK) {
                     return super.onKeyPreIme(code, event);
                 }
                 if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
