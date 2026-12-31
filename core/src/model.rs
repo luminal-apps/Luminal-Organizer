@@ -444,6 +444,15 @@ impl Document {
         true
     }
 
+    /// The deleted tasks from one to another in the history, with both, whichever comes first.
+    /// Only `to` if `from` is not in the history.
+    pub fn deleted_range(&self, from: u64, to: u64) -> Vec<u64> {
+        let place = |id| self.history.iter().position(|d| d.task.id == id);
+        let Some(to) = place(to) else { return Vec::new() };
+        let from = place(from).unwrap_or(to);
+        self.history[from.min(to)..=from.max(to)].iter().map(|d| d.task.id).collect()
+    }
+
     /// Removes tasks from the history for good.
     pub fn erase_deleted(&mut self, erase: impl Fn(u64) -> bool) {
         self.history.retain(|d| !erase(d.task.id));
@@ -553,6 +562,23 @@ mod tests {
         d.restore_deleted(second);
         assert!(d.undo_restore(restored));
         assert!(d.exists(Item::Task(second)));
+    }
+
+    #[test]
+    fn a_range_of_the_history_has_both_ends_in_either_direction() {
+        let mut d = Document::sample(Lang::En);
+        let group = d.add_group("Trip");
+        let t: Vec<u64> = (0..5).map(|_| d.add_task(group, Status::Active, "Task").unwrap()).collect();
+        for id in &t {
+            d.remove(Item::Task(*id));
+        }
+        assert_eq!(d.deleted_range(t[1], t[3]), t[1..=3]);
+        assert_eq!(d.deleted_range(t[3], t[1]), t[1..=3]);
+        assert_eq!(d.deleted_range(t[2], t[2]), [t[2]]);
+        // The first one is gone, or the last one is.
+        d.erase_deleted(|id| id == t[0]);
+        assert_eq!(d.deleted_range(t[0], t[2]), [t[2]]);
+        assert!(d.deleted_range(t[2], t[0]).is_empty());
     }
 
     #[test]

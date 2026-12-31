@@ -26,7 +26,7 @@ all tasks and settings as one JSON file, for a backup or another phone. Import r
 
 History lists the deleted tasks, also those of deleted groups, with the latest on top. Tap one to put it back
 in its group and status, with Undo. The bin deletes the checked ones for good, without asking, and the frame
-checks or unchecks all.
+checks or unchecks all. To check several in a row, tap the checkbox of the first and hold the last.
 
 Not made yet: the canvas behind the navigator and the date and time of tasks. These and further plans are in [Roadmap.md](Roadmap.md).
 

@@ -389,7 +389,7 @@ impl App {
         re.clicked()
     }
 
-    /// The deleted tasks, the latest on top. A tap puts one back.
+    /// The deleted tasks, the latest on top. A tap puts one back, and holding one checks a range.
     fn history(&mut self, ui: &mut Ui, r: Rect) {
         if self.doc.history.is_empty() {
             self.empty(ui, r, Msg::HistoryEmpty);
@@ -397,7 +397,7 @@ impl App {
         }
         let th = self.theme();
         let count = self.doc.history.len();
-        let mut restore = None;
+        let (mut restore, mut toggle, mut held) = (None, None, None);
         ui.scope_builder(UiBuilder::new().max_rect(r), |ui| {
             ui.set_clip_rect(r);
             ui.spacing_mut().item_spacing = Vec2::ZERO;
@@ -411,8 +411,11 @@ impl App {
                     if row.is_pointer_button_down_on() {
                         ui.painter().rect_filled(r.shrink2(vec2(4.0, 0.0)), 0.0, th.pressed.gamma_multiply(0.5));
                     }
-                    if check.clicked() && !self.checked.remove(&id) {
-                        self.checked.insert(id);
+                    if check.clicked() {
+                        toggle = Some(id);
+                    }
+                    if check.long_touched() || row.long_touched() {
+                        held = Some(id);
                     }
                     checkbox(ui, check_area.center(), self.checked.contains(&id), th.edge);
                     let x = r.left() + 50.0;
@@ -424,6 +427,14 @@ impl App {
                 }
             });
         });
+        if let Some(id) = toggle {
+            self.toggle_deleted(id);
+            ui.ctx().request_repaint();
+        }
+        if let Some(id) = held {
+            self.check_deleted_range(id);
+            ui.ctx().request_repaint();
+        }
         if let Some(id) = restore {
             self.restore_deleted(ui.ctx(), id);
         }

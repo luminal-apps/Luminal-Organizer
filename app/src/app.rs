@@ -65,6 +65,8 @@ pub struct App {
     pub double_tap: DoubleTap,
     /// The checked rows of the History panel, by task.
     pub checked: HashSet<u64>,
+    /// The row checked by the last tap: holding another one checks all between them.
+    pub range_start: Option<u64>,
     pub zoom: f32,
     asked: Option<Ask>,
     pub text_box: Option<TextBox>,
@@ -101,6 +103,7 @@ impl App {
             selected: None,
             double_tap: DoubleTap::default(),
             checked: HashSet::new(),
+            range_start: None,
             zoom: 0.68,
             asked: None,
             text_box: None,
@@ -351,6 +354,25 @@ impl App {
         }
     }
 
+    /// Checks or unchecks a row of the History panel.
+    pub fn toggle_deleted(&mut self, task: u64) {
+        if self.checked.remove(&task) {
+            self.range_start = None;
+        } else {
+            self.checked.insert(task);
+            self.range_start = Some(task);
+        }
+    }
+
+    /// Checks the rows of the History panel from the last tapped one to this one, or only this one if
+    /// that one is no longer checked.
+    pub fn check_deleted_range(&mut self, task: u64) {
+        let start = *self.range_start.get_or_insert(task);
+        let start = if self.checked.contains(&start) { start } else { task };
+        self.range_start = Some(start);
+        self.checked.extend(self.doc.deleted_range(start, task));
+    }
+
     /// Deletes the checked tasks of the History panel for good, without asking.
     pub fn erase_checked(&mut self, ctx: &egui::Context) {
         if self.checked.is_empty() {
@@ -412,6 +434,9 @@ impl eframe::App for App {
             platform::set_light_bars(self.theme().light);
             ctx.set_visuals(visuals(&self.theme()));
         }
+        // A press held longer is no tap. Shorter in the History panel, where holding a row does something.
+        let max_tap = if self.tab == Tab::History { 0.5 } else { 0.8 };
+        ctx.options_mut(|o| o.input_options.max_click_duration = max_tap);
         let screen = ui.max_rect();
         ui.painter().rect_filled(screen, 0.0, self.theme().panel);
         let ppp = ctx.pixels_per_point();
