@@ -335,7 +335,6 @@ impl App {
         self.selected = Some(item);
         self.double_tap.reset();
         self.drag = Some(Drag { item, from, moved: false, scroll, pad });
-        platform::vibrate();
         ui.ctx().request_repaint();
     }
 
