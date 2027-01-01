@@ -26,7 +26,7 @@ and group, and dropped on a folded group they go to its Ideas.
 A task can have a date and time, chosen with Android's own pickers and shown at the right of its row.
 The Navigator is a canvas with the active tasks of the selected group, each in a colour of its own. Drag a task to
 move it, or tap it for handles: the corners resize it, and the round one at the left changes its colour. Another tap
-hides them, and a task selected in the list shows none. Zoom up to 400 % and move around with two fingers, or use the
+hides them, and a task selected in the list shows none. Zoom up to 300 % and move around with two fingers, or use the
 slider. The further you zoom in, the stronger the red border.
 Settings has four interface brightnesses, two languages, English and Russian, and 24-hour or 12-hour time.
 Info has Export and Import: all tasks and settings as one JSON file, for a backup or another phone. Import replaces
