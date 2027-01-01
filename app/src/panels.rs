@@ -848,9 +848,9 @@ impl App {
                     }
                 }
                 self.heading(ui, Msg::Language);
-                for (name, value) in
-                    [(self.t(Msg::LanguageSystem), None), ("English", Some(Lang::En)), ("Русский", Some(Lang::Ru))]
-                {
+                // Each in its own language, so that it can be found in an interface one can't read.
+                let phone = Msg::LanguageSystem.text(self.system_lang);
+                for (name, value) in [(phone, None), ("English", Some(Lang::En)), ("Русский", Some(Lang::Ru))] {
                     if self.choice(ui, name, self.doc.settings.language == value) {
                         self.set_language(value);
                     }

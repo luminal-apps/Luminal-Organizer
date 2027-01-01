@@ -76,7 +76,7 @@ pub struct App {
     store: Store,
     /// Saving would destroy a stored file that could not be read.
     read_only: bool,
-    system_lang: Lang,
+    pub system_lang: Lang,
     pub icons: Icons,
     pub tab: Tab,
     pub selected: Option<Item>,
