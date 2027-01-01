@@ -76,7 +76,7 @@ Update only if the user asks
    device's shell, which keeps the owner of the file.
 3. Clean the status bar with Android's demo mode: `settings put global sysui_demo_allowed 1`, then broadcasts of
    `com.android.systemui.demo`: clock 10:00, full battery, Wi-Fi only, no notifications.
-4. Keep the view the same in all four: Life unfolded, Work and Hobby folded, "Go to the English club" selected by a tap,
+4. Keep the view the same in all four: Life unfolded, Work and Hobby folded, "Go to the English club" selected by a tap in the list,
    all groups on screen. Capture with `adb exec-out screencap -p`.
 5. Scale each to 540 × 1170 and put them in a row in the order above, with transparent gaps of 20 pixels: 2220 × 1170 in
    all. Look at the result, and update the `alt` text in `README.md` if it no longer fits.

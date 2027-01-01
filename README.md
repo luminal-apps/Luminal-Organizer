@@ -3,7 +3,7 @@
 A task organizer for Android phones inspired by Adobe Photoshop UI. If you are used to working in the editor, you will get into a productive mood!
 
 <p align="center">
-  <img src="docs/screenshot.png" alt="The app in its four color themes: the Navigator on top, and groups of tasks in the Actions panel below">
+  <img src="docs/screenshot.png" alt="The app in its four color themes: the Navigator on top with active tasks as colored rectangles, and groups of tasks in the Actions panel below">
 </p>
 
 **Alpha stage:** the app is in early development. Some parts are still placeholders, and things may change.
