@@ -1,12 +1,14 @@
 # <img src="docs/icon.png" width="30" align="absmiddle" alt=""> Luminal Organizer
 
-A task organizer for Android phones inspired by Adobe Photoshop UI. If you are used to working in the editor, you will get into a productive mood!
+A task organizer for Android phones and tablets, inspired by the Adobe Photoshop UI. If you are used to working in the editor, you will get into a productive mood!
 
 <p align="center">
   <img src="docs/screenshot.png" alt="The app in its four color themes: the Navigator on top with active tasks as colored rectangles, and groups of tasks in the Actions panel below">
 </p>
 
 **Alpha stage:** the app is in early development. Some parts are still placeholders, and things may change.
+
+**No permissions:** the app asks for none, not even internet access. Your tasks stay on your device unless you export them.
 
 The icons and styles come from [PhotoCraft](https://github.com/storytold/photocraft), an open-source reimplementation of Photoshop, and its [craft-libs](https://github.com/storytold/craft-libs).
 
