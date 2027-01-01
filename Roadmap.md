@@ -14,9 +14,6 @@ are not agreed on.
   For example breakfast immediately, cooking after 5 hours, lunch after cooking.
   - Open question: where to put it. An "fx" button would fit the style, but is too much for a single entry.
     *Suggested:* the "…" menu of the Actions panel until there are more functions, then an "fx" button.
-- **Inactive tasks move to Ideas**: an active task that has not been selected for a set time moves from Active to Ideas
-  by itself. Should show "*" before the name as a warning that it should be "bumped"
-  - Open questions: how long, whether it can be turned off, and whether tasks with a date are left alone.
 - **Layers**: a tab for any type of data. Pixel layers to store images. Text layers to store notes. Groups.
   - The Navigator's canvas plays a completely different role there: it shows the content of the selected layer, such as
     a note, instead of the active tasks.
