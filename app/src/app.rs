@@ -89,6 +89,8 @@ pub struct App {
     /// The row checked by the last tap: holding another one checks all between them.
     pub range_start: Option<u64>,
     pub canvas: Canvas,
+    /// Whether the tips in Info are unfolded.
+    pub tips_open: bool,
     /// One at a time: see `App::can_open`.
     pub dialog: Option<Dialog>,
     pub toast: Option<Toast>,
@@ -126,6 +128,7 @@ impl App {
             checked: HashSet::new(),
             range_start: None,
             canvas: Canvas::default(),
+            tips_open: false,
             dialog: None,
             toast: None,
             pending_toast,

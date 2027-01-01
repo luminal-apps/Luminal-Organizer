@@ -20,6 +20,17 @@ const STRIP: f32 = 50.0;
 const BAR: f32 = 50.0;
 /// The flyout buttons. The panels of one group share a tab bar, and a grip separates the groups.
 const GROUPS: [&[Tab]; 2] = [&[Tab::Actions, Tab::Layers, Tab::History], &[Tab::Info, Tab::Settings]];
+/// The tips in Info. `TipButtons` begins with the buttons that move a task.
+const TIPS: [Msg; 8] = [
+    Msg::TipTask,
+    Msg::TipGroup,
+    Msg::TipHold,
+    Msg::TipButtons,
+    Msg::TipDragCard,
+    Msg::TipFingers,
+    Msg::TipRestore,
+    Msg::TipRange,
+];
 
 pub fn font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Proportional)
@@ -627,11 +638,59 @@ impl App {
                         run(self);
                     }
                 }
+                ui.add_space(8.0);
+                if self.section(ui, Msg::Tips, self.tips_open) {
+                    self.tips_open = !self.tips_open;
+                }
+                if self.tips_open {
+                    self.tips(ui);
+                }
                 let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
+                ui.painter().hline(row.x_range(), row.top(), Stroke::new(1.0, self.theme().line));
                 let version = format!("{} v{}", self.t(Msg::AppName), env!("CARGO_PKG_VERSION"));
                 label(ui, row.left_center(), &version, font(14.0), self.theme().muted, row.width(), 1);
             });
         });
+    }
+
+    /// The title of a section that folds, like those of PhotoCraft's Properties panel (craft-libs' `Section`): a line
+    /// above, a triangle and a strong title. True when tapped.
+    fn section(&self, ui: &mut Ui, msg: Msg, open: bool) -> bool {
+        let th = self.theme();
+        let (row, re) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
+        if re.is_pointer_button_down_on() {
+            ui.painter().rect_filled(row, 0.0, th.pressed.gamma_multiply(0.5));
+        }
+        ui.painter().hline(row.x_range(), row.top(), Stroke::new(1.0, th.line));
+        triangle(ui, pos2(row.left() + 6.0, row.center().y), open, th.text);
+        let at = row.left_center() + vec2(22.0, 0.0);
+        label(ui, at, self.t(msg), FontId::new(16.0, semibold()), th.text, row.width() - 22.0, 1);
+        re.clicked()
+    }
+
+    /// What the interface doesn't show by itself, as a list.
+    fn tips(&mut self, ui: &mut Ui) {
+        const INDENT: f32 = 16.0;
+        const ICON: f32 = 22.0;
+        let color = self.theme().text;
+        let width = ui.available_width();
+        for tip in TIPS {
+            let icons: &[Status] = if tip == Msg::TipButtons { &[Status::Backlog, Status::Ideas, Status::Active] } else { &[] };
+            let mut job = LayoutJob::simple(self.t(tip).to_owned(), font(15.0), color, width - INDENT);
+            // Room for the icons in the first line.
+            job.sections[0].leading_space = icons.len() as f32 * ICON;
+            let g = ui.painter().layout_job(job);
+            let (r, _) = ui.allocate_exact_size(vec2(width, g.size().y + 10.0), Sense::hover());
+            let at = r.min + vec2(INDENT, 0.0);
+            let middle = at.y + g.rows.first().map_or(0.0, |row| row.height() / 2.0);
+            ui.painter().circle_filled(pos2(r.left() + 5.0, middle), 2.0, color);
+            for (i, status) in icons.iter().enumerate() {
+                let center = pos2(at.x + 9.0 + i as f32 * ICON, middle);
+                self.icons.paint(ui.painter(), status_icon(*status), center, 18.0, color);
+            }
+            ui.painter().galley(at, g, color);
+        }
+        ui.add_space(4.0);
     }
 
     /// One of several choices in a panel, with PhotoCraft's radio button (craft-libs' `Radio` in its comfortable

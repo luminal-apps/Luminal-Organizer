@@ -70,6 +70,15 @@ messages! {
     ImportInApp: "In the app now", "Сейчас в приложении";
     ImportQuestion: "Replace all app data with the data from the file?", "Заменить все данные приложения данными из файла?";
     Replace: "Replace", "Заменить";
+    Tips: "Tips", "Советы";
+    TipTask: "Double-tap a task: adjust it", "Дважды нажать на задачу: открыть коррекцию";
+    TipGroup: "Double-tap a group: fold or unfold it", "Дважды нажать на группу: свернуть или развернуть";
+    TipHold: "Hold a task or group and drag: reorder", "Удержать задачу или группу и перетащить: изменить порядок";
+    TipButtons: ": move the selected task to Backlog, Ideas or Active", ": переместить выбранную задачу в Бэклог, Идеи или Активные";
+    TipDragCard: "Drag a card on the canvas: move it", "Перетащить карточку на холсте: изменить её положение";
+    TipFingers: "Two fingers on the canvas: zoom and move it", "Два пальца на холсте: масштаб и перемещение";
+    TipRestore: "Tap a task in History: restore it", "Нажать на задачу в Истории: восстановить";
+    TipRange: "Tap a checkbox in History and hold another: check all between", "Нажать на галочку в Истории и удержать другую: отметить все между ними";
     GroupAdjustments: "Group adjustments", "Коррекция группы";
     TaskAdjustments: "Task adjustments", "Коррекция задачи";
     DateTime: "Date and time", "Дата и время";

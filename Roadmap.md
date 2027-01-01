@@ -6,7 +6,7 @@ are not agreed on.
 ## Already in the app as placeholders
 
 - **Layers tab**: empty for now, see below.
-- **Info tab**: has Export and Import; what else goes there is not decided.
+- **Info tab**: has Export, Import and Tips; what else goes there is not decided.
 
 ## New features
 
@@ -21,7 +21,6 @@ are not agreed on.
     (History, Info, Settings) keep what was shown last: from Actions to Settings it still shows the tasks, from Layers
     to Settings the same layer.
   - The code is ready for this: `canvas::Content` in `app/src/canvas.rs` gets a second kind of content.
-- **Info about not obvious features**: goes into info panel
 
 ## Decided against
 

@@ -30,7 +30,7 @@ hides them, and a task selected in the list shows none. Zoom up to 300 % and mov
 slider. The further you zoom in, the stronger the red border.
 Settings has four interface brightnesses, two languages, English and Russian, and 24-hour or 12-hour time.
 Info has Export and Import: all tasks and settings as one JSON file, for a backup or another phone. Import replaces
-what is in the app.
+what is in the app. Tips, folded at first, lists the double taps, holds and other gestures.
 
 History lists the deleted tasks, also those of deleted groups, with the latest on top. Tap one to put it back
 in its group and status, with Undo. The bin deletes the checked ones for good, without asking, and the frame
