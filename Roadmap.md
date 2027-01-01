@@ -17,8 +17,12 @@ are not agreed on.
   by itself. Should show "*" before the name as a warning that it should be "bumped"
   - Open questions: how long, whether it can be turned off, and whether tasks with a date are left alone.
 - **Layers tab**: a new vertical tab for any type of data. Pixel layers to store images. Text layers to store notes. Groups.
-  The canvas shows the content of the selected layer then. On tabs without a canvas of their own (History, Info,
-  Settings) the last content stays.
+  - The Navigator's canvas plays a completely different role there: it shows the content of the selected layer, such as
+    a note, instead of the active tasks.
+  - The canvas follows the open panel. Actions shows the active tasks, and Layers the selected layer. The other panels
+    (History, Info, Settings) keep what was shown last: from Actions to Settings it still shows the tasks, from Layers
+    to Settings the same layer.
+  - The code is ready for this: `canvas::Content` in `app/src/canvas.rs` gets a second kind of content.
 - **Info about not obvious features**: goes into info panel
 
 ## Decided against
