@@ -20,6 +20,7 @@ are not agreed on.
     (History, Info, Settings) keep what was shown last: from Actions to Settings it still shows the tasks, from Layers
     to Settings the same layer.
   - The code is ready for this: `canvas::Content` in `app/src/canvas.rs` gets a second kind of content.
+  - Share target for both text and images.
 
 ## Decided against
 
