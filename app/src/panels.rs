@@ -3,7 +3,7 @@ use crate::app::{App, Ask, Dialog, Tab, TaskBox, TextBox, medium, semibold};
 use crate::drag::{self, Drag, Mark};
 use crate::icons::Icon;
 use crate::platform;
-use crate::theme::{self, ACCENT, BUTTON, CLOSE, VIEW_FRAME};
+use crate::theme::{self, ACCENT, BUTTON, CLOSE};
 use eframe::egui::emath::GuiRounding;
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
@@ -21,7 +21,7 @@ const BAR: f32 = 50.0;
 /// The flyout buttons. The panels of one group share a tab bar, and a grip separates the groups.
 const GROUPS: [&[Tab]; 2] = [&[Tab::Actions, Tab::History], &[Tab::Info, Tab::Settings]];
 
-fn font(size: f32) -> FontId {
+pub fn font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Proportional)
 }
 
@@ -36,12 +36,19 @@ fn drop_mark(painter: &egui::Painter, bands: &[[Pos2; 2]], panel: Color32) {
     }
 }
 
+/// The card of a menu.
+pub fn menu_frame(th: &theme::Theme) -> egui::Frame {
+    let shadow = egui::Shadow { offset: [0, 6], blur: 20, spread: 0, color: Color32::from_black_alpha(th.shadow) };
+    let stroke = Stroke::new(1.0, th.border);
+    egui::Frame::NONE.fill(th.panel).stroke(stroke).corner_radius(8.0).shadow(shadow).inner_margin(8.0)
+}
+
 fn split_top(r: Rect, h: f32) -> (Rect, Rect) {
     r.split_top_bottom_at_y((r.top() + h).min(r.bottom()))
 }
 
 /// Text of at most `rows` lines, ending in "…" when it does not fit.
-fn text(ui: &Ui, s: &str, font: FontId, color: Color32, width: f32, rows: usize) -> std::sync::Arc<egui::Galley> {
+pub fn text(ui: &Ui, s: &str, font: FontId, color: Color32, width: f32, rows: usize) -> std::sync::Arc<egui::Galley> {
     let mut job = LayoutJob::simple(s.to_owned(), font, color, width);
     job.wrap = TextWrapping { max_width: width.max(1.0), max_rows: rows, ..Default::default() };
     ui.painter().layout_job(job)
@@ -136,31 +143,13 @@ impl App {
         let (view, controls) = body.split_top_bottom_at_y((body.bottom() - 46.0).max(body.top()));
         let view = view.shrink2(vec2(8.0, 6.0));
         if view.is_positive() {
-            let p = ui.painter().with_clip_rect(view);
-            p.rect_filled(view, 2.0, th.sunken);
-            // Placeholder for the canvas: a page with one rectangle per active task.
-            let size = view.shrink(6.0).size();
-            let height = size.y.min(size.x / 1.4);
-            let page = Rect::from_center_size(view.center(), vec2(height * 1.4, height));
-            p.rect_filled(page, 0.0, Color32::WHITE);
-            let active = self.doc.groups.iter().flat_map(|g| g.active.tasks.iter()).count().min(12);
-            let cell = vec2(page.width() / 4.0, page.height() / 4.0);
-            for i in 0..active {
-                let at = page.min + vec2((i % 4) as f32 * cell.x, (i / 4) as f32 * cell.y);
-                let card = Rect::from_min_size(at, cell).shrink(cell.y * 0.16);
-                p.rect(card, 1.0, Color32::from_gray(0xe4), Stroke::new(1.0, Color32::from_gray(0x70)), StrokeKind::Inside);
-            }
-            let at = pos2(page.center().x, page.bottom() - 6.0);
-            p.text(at, Align2::CENTER_BOTTOM, self.t(Msg::CanvasSoon), font(11.0), Color32::from_gray(0x60));
-            // The part of the page on screen: everything up to 100 %.
-            let frame = Rect::from_center_size(view.center(), view.size() / self.zoom.max(1.0));
-            p.rect_stroke(frame, 3.0, Stroke::new(2.0, VIEW_FRAME), StrokeKind::Inside);
+            self.canvas(ui, view);
         }
 
         let mid = controls.center().y - 2.0;
         let field = Rect::from_min_size(pos2(controls.left() + 8.0, mid - 15.0), vec2(82.0, 30.0));
         ui.painter().rect(field, 6.0, th.field, Stroke::new(1.0, th.field_edge), StrokeKind::Inside);
-        let percent = format!("{:.0}", self.zoom * 100.0);
+        let percent = format!("{:.0}", self.canvas.view.zoom() * 100.0);
         let mono = FontId::new(14.0, FontFamily::Monospace);
         // The number in the middle of what the unit leaves.
         let unit = ui.painter().text(field.right_center() - vec2(8.0, 0.0), Align2::RIGHT_CENTER, "%", font(13.0), th.faint);
@@ -177,18 +166,16 @@ impl App {
                 ui.painter().vline(c.x, c.y - 6.0..=c.y + 6.0, stroke);
             }
             if re.clicked() {
-                self.zoom = (self.zoom * factor).clamp(0.1, 4.0);
+                self.canvas.view.zoom_by(Vec2::splat(0.5), factor);
             }
         }
-        // Logarithmic, so 10 %..400 % spreads evenly.
         let track = Rect::from_x_y_ranges(minus.right() + 6.0..=plus.left() - 6.0, mid - 20.0..=mid + 20.0);
         if track.width() > 20.0 {
             let re = ui.interact(track, Id::unique("zoom"), Sense::click_and_drag());
-            let span = 40f32.ln();
             if let Some(at) = re.interact_pointer_pos() {
-                self.zoom = 0.1 * (((at.x - track.left()) / track.width()).clamp(0.0, 1.0) * span).exp();
+                self.canvas.view.set_slider((at.x - track.left()) / track.width());
             }
-            let x = track.left() + (self.zoom / 0.1).ln() / span * track.width();
+            let x = track.left() + self.canvas.view.slider() * track.width();
             ui.painter().hline(track.x_range(), mid, Stroke::new(3.0, th.edge));
             ui.painter().hline(track.left()..=x, mid, Stroke::new(3.0, th.text));
             ui.painter().circle(pos2(x, mid), 8.0, Color32::from_gray(0xee), Stroke::new(1.5, Color32::from_gray(0x28)));
@@ -237,9 +224,7 @@ impl App {
         for dx in [-5.0, 0.0, 5.0] {
             ui.painter().circle_filled(b.center() + vec2(dx, 0.0), 1.5, th.text);
         }
-        let shadow = egui::Shadow { offset: [0, 6], blur: 20, spread: 0, color: Color32::from_black_alpha(th.shadow) };
-        let stroke = Stroke::new(1.0, th.border);
-        let frame = egui::Frame::NONE.fill(th.panel).stroke(stroke).corner_radius(8.0).shadow(shadow).inner_margin(8.0);
+        let frame = menu_frame(&th);
         // Right under the button's face, and in line with the end of the tabs.
         let menu = egui::Popup::menu(&re).align(egui::RectAlign::BOTTOM_END).gap(-3.0).frame(frame);
         menu.show(|ui| {
@@ -399,20 +384,20 @@ impl App {
         let row = ui.interact(r, Id::unique(("row", item)), Sense::click());
 
         // What the row says, copied out so that the taps below can change the document.
-        let (name, side, open, indent) = match item {
+        let (name, side, open, indent, color_label) = match item {
             Item::Group(id) => {
                 let Some(g) = self.doc.group(id) else { return false };
-                (g.name.clone(), Some(task_count(lang, g.task_count())), Some(g.open && !self.drags_group()), 0.0)
+                (g.name.clone(), Some(task_count(lang, g.task_count())), Some(g.open && !self.drags_group()), 0.0, None)
             }
             Item::List(id, s) => {
                 let Some(g) = self.doc.group(id) else { return false };
                 let l = g.list(s);
-                (status_name(s, lang).to_owned(), Some(task_count(lang, l.tasks.len())), None, 22.0)
+                (status_name(s, lang).to_owned(), Some(task_count(lang, l.tasks.len())), None, 22.0, None)
             }
             Item::Task(id) => {
                 let Some(t) = self.doc.task(id) else { return false };
                 let when = t.when.map(|w| date_time(lang, self.doc.settings.time_format, w, false));
-                (t.title.clone(), when, None, 22.0)
+                (t.title.clone(), when, None, 22.0, self.doc.label(id))
             }
         };
 
@@ -448,6 +433,9 @@ impl App {
         } else {
             // Ties the tasks to their status: a line down from its icon, a little past the row at both ends.
             ui.painter().vline(x + 30.0, r.y_range().expand(5.0), Stroke::new(1.0, th.line));
+            if let Some(label) = color_label {
+                ui.painter().circle_filled(pos2(x + 30.0, mid), 6.0, theme::label(label).0);
+            }
         }
         x += 48.0;
         let (size, lines) = if icon.is_some() { (16.0, 1) } else { (15.0, 2) };

@@ -1,6 +1,6 @@
 //! The four interface brightnesses. Colours are from craft-libs' `pro`, `artcraft` and `pro-light-gray` themes.
-use eframe::egui::Color32;
-use organizer_core::ThemeId;
+use eframe::egui::{self, Color32};
+use organizer_core::{Label, ThemeId};
 
 #[derive(Clone, Copy)]
 pub struct Theme {
@@ -41,6 +41,31 @@ pub const CLOSE: Color32 = Color32::from_rgb(0xc4, 0x2b, 0x1c);
 pub const SELECTION: Color32 = Color32::from_rgba_unmultiplied_const(0x37, 0x8e, 0xf0, 0x46);
 pub const VIEW_FRAME: Color32 = Color32::from_rgb(0xff, 0x50, 0x50);
 pub const ALL: [ThemeId; 4] = [ThemeId::Dark, ThemeId::MediumGray, ThemeId::LightGray, ThemeId::Light];
+
+/// A label colour, and its dark variant for edges. They are the same in all themes.
+pub fn label(label: Label) -> (Color32, Color32) {
+    let rgb = Color32::from_rgb;
+    match label {
+        Label::Red => (rgb(0xff, 0x75, 0x6e), rgb(0x9f, 0x2f, 0x30)),
+        Label::Orange => (rgb(0xfa, 0xa8, 0x55), rgb(0x93, 0x4f, 0x0c)),
+        Label::Yellow => (rgb(0xe3, 0xdb, 0x5d), rgb(0x99, 0x78, 0x0c)),
+        Label::Green => (rgb(0x94, 0xdf, 0x7d), rgb(0x4e, 0x71, 0x2e)),
+        Label::Seafoam => (rgb(0x1b, 0x95, 0x9a), rgb(0x0b, 0x54, 0x4f)),
+        Label::Blue => (rgb(0x89, 0xbd, 0xf8), rgb(0x41, 0x5b, 0x87)),
+        Label::Indigo => (rgb(0x67, 0x67, 0xec), rgb(0x36, 0x34, 0x8e)),
+        Label::Magenta => (rgb(0xd8, 0x37, 0x90), rgb(0x98, 0x1b, 0x51)),
+        Label::Fuchsia => (rgb(0xc0, 0x38, 0xcc), rgb(0x71, 0x0f, 0x74)),
+        Label::Violet => (rgb(0xa3, 0x8d, 0xdd), rgb(0x5d, 0x3f, 0x8e)),
+        Label::Gray => (rgb(0xac, 0xac, 0xac), rgb(0x57, 0x57, 0x57)),
+    }
+}
+
+/// Black or white, whichever is easier to read on this colour.
+pub fn ink_on(color: Color32) -> Color32 {
+    let [r, g, b, _] = egui::Rgba::from(color).to_array();
+    // Both have the same contrast at this luminance (WCAG).
+    if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 { Color32::from_gray(0x14) } else { Color32::WHITE }
+}
 
 pub fn theme(id: ThemeId) -> Theme {
     let g = Color32::from_gray;

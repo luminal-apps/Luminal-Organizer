@@ -50,7 +50,8 @@ messages! {
     SampleClub: "Go to English club", "Сходить в английский клуб";
     SampleCafe: "Go to mental cafe", "Сходить в ментальное кафе";
     SampleDinner: "Dinner", "Ужин";
-    CanvasSoon: "Canvas preview: coming later", "Холст: появится позже";
+    CanvasNoGroup: "Select a group to see its active tasks", "Выберите группу, чтобы увидеть её активные задачи";
+    CanvasEmpty: "No active tasks in this group", "В этой группе нет активных задач";
     HistoryEmpty: "No deleted tasks", "Нет удалённых задач";
     Restored: "Restored", "Восстановлено";
     CheckDeleted: "Check the tasks to delete first", "Сначала отметьте задачи для удаления";

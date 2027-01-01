@@ -1,4 +1,5 @@
 //! The app's state, and everything that changes the tasks.
+use crate::canvas::Canvas;
 use crate::drag::{Drag, Place};
 use crate::{icons::Icons, platform, theme, touch::DoubleTap};
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily, Rect, pos2};
@@ -86,7 +87,7 @@ pub struct App {
     pub checked: HashSet<u64>,
     /// The row checked by the last tap: holding another one checks all between them.
     pub range_start: Option<u64>,
-    pub zoom: f32,
+    pub canvas: Canvas,
     /// One at a time: see `App::can_open`.
     pub dialog: Option<Dialog>,
     pub toast: Option<Toast>,
@@ -100,13 +101,15 @@ impl App {
         platform::set_context(&cc.egui_ctx);
         cc.egui_ctx.set_fonts(fonts());
         let store = Store::new(dir);
-        let (doc, recovered, read_only) = match store.load(system_lang) {
+        let (mut doc, recovered, read_only) = match store.load(system_lang) {
             Ok(l) => (l.document, l.recovered, false),
             Err(e) => {
                 log::error!("reading tasks: {e}");
                 (Document::sample(system_lang), false, true)
             }
         };
+        // For files from before there was a canvas.
+        doc.lay_out();
         let pending_toast = if read_only { Some(Msg::SaveFailed) } else { recovered.then_some(Msg::Recovered) };
         App {
             doc,
@@ -121,7 +124,7 @@ impl App {
             tree_scroll: None,
             checked: HashSet::new(),
             range_start: None,
-            zoom: 0.68,
+            canvas: Canvas::default(),
             dialog: None,
             toast: None,
             pending_toast,
@@ -141,7 +144,9 @@ impl App {
         theme::theme(self.doc.settings.theme)
     }
 
+    /// Stores the document. To be called after every change.
     pub fn save(&mut self) {
+        self.doc.lay_out();
         if !self.try_save(&self.doc) {
             self.pending_toast = Some(Msg::SaveFailed);
         }
@@ -185,7 +190,8 @@ impl App {
     }
 
     /// Replaces everything, once the new document is safely stored.
-    pub fn import(&mut self, doc: Document) {
+    pub fn import(&mut self, mut doc: Document) {
+        doc.lay_out();
         if !self.try_save(&doc) {
             self.pending_toast = Some(Msg::SaveFailed);
             return;
@@ -194,6 +200,7 @@ impl App {
         // These belong to the old document, whose ids mean other items in the new one.
         self.selected = None;
         self.checked.clear();
+        self.canvas = Canvas::default();
         self.toast = None;
         self.pending_toast = Some(Msg::Imported);
     }
