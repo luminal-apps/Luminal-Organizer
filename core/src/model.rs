@@ -1,4 +1,5 @@
 use crate::DateTime;
+use crate::card::{self, Area, Card, Label};
 use crate::i18n::{Lang, Msg};
 use serde::{Deserialize, Serialize};
 
@@ -21,6 +22,9 @@ pub struct Task {
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<DateTime>,
+    /// How it looks on the canvas, once it has been active. See `Document::lay_out`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<Card>,
 }
 
 /// The tasks of one group that share a status.
@@ -270,7 +274,7 @@ impl Document {
     pub fn add_task(&mut self, group: u64, status: Status, title: &str) -> Option<u64> {
         self.group(group)?;
         let id = self.new_id();
-        self.push(group, status, Task { id, title: title.to_owned(), when: None });
+        self.push(group, status, Task { id, title: title.to_owned(), when: None, card: None });
         Some(id)
     }
 
@@ -377,6 +381,37 @@ impl Document {
     pub fn set_when(&mut self, task: u64, when: Option<DateTime>) {
         if let Some(t) = self.task_mut(task) {
             t.when = when;
+        }
+    }
+
+    /// Gives each task that has become active a colour and a place on the canvas. To be called after any change.
+    pub fn lay_out(&mut self) {
+        for g in &mut self.groups {
+            card::put_away(&mut g.ideas.tasks);
+            card::put_away(&mut g.backlog.tasks);
+            card::lay_out(g.id, &mut g.active.tasks);
+        }
+        card::put_away(self.history.iter_mut().map(|d| &mut d.task));
+    }
+
+    /// The colour of a task: only active ones have it.
+    pub fn label(&self, task: u64) -> Option<Label> {
+        let (group, status, index) = self.locate(task)?;
+        let task = self.group(group)?.list(status).tasks.get(index)?;
+        if status == Status::Active { task.card.as_ref().map(|c| c.label) } else { None }
+    }
+
+    /// Moves or resizes the card of a task.
+    pub fn set_area(&mut self, task: u64, area: Area) {
+        if let Some(card) = self.task_mut(task).and_then(|t| t.card.as_mut()) {
+            card.area = area.fit();
+        }
+    }
+
+    /// Gives the card of a task the colour the user has picked.
+    pub fn set_label(&mut self, task: u64, label: Label) {
+        if let Some(card) = self.task_mut(task).and_then(|t| t.card.as_mut()) {
+            (card.label, card.picked) = (label, true);
         }
     }
 

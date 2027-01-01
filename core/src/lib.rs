@@ -1,9 +1,11 @@
 //! Tasks, their storage and the translations. No UI and no platform code.
+pub mod card;
 pub mod i18n;
 pub mod model;
 pub mod store;
 pub mod when;
 
+pub use card::{Area, Card, Label};
 pub use i18n::{Lang, Msg};
 pub use model::{Deleted, Document, Group, Item, Moved, Removed, Restored, Settings, Status, Task, ThemeId, TimeFormat};
 pub use when::DateTime;
