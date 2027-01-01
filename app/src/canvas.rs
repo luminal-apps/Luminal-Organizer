@@ -8,8 +8,6 @@ use eframe::egui::{
 use organizer_core::{Area, Item, Label, Msg, Status, ThemeId};
 
 const MAX_ZOOM: f32 = 4.0;
-/// Where on the slider the red border begins to appear.
-const BORDER_START: f32 = 0.2;
 /// The width of the palette: six colours, and its edges.
 const PALETTE: f32 = 6.0 * 44.0 + 18.0;
 const ASPECT: f32 = 16.0 / 9.0;
@@ -88,7 +86,7 @@ impl View {
 
     /// How strong the red border is: the more, the further the view is zoomed in.
     fn border(&self) -> f32 {
-        ((self.slider() - BORDER_START) / (1.0 - BORDER_START)).clamp(0.0, 1.0)
+        self.slider()
     }
 
     /// The size of the whole canvas on screen. Zoomed out, it just fits into the frame.
@@ -124,9 +122,9 @@ fn corner_at(r: Rect, at: Pos2) -> Option<Part> {
     (off.x <= reach.x && off.y <= reach.y).then_some(Part::Corner { right, bottom })
 }
 
-/// The round handle for the colour: in the middle of the left edge, or as near to it as is visible.
+/// The round handle for the colour: on the left edge, a third down from the top, or as near to it as is visible.
 fn color_handle(frame: Rect, r: Rect) -> Pos2 {
-    frame.shrink(11.0).clamp(r.left_center())
+    frame.shrink(11.0).clamp(pos2(r.left(), r.top() + r.height() / 3.0))
 }
 
 fn on_color_handle(frame: Rect, r: Rect, at: Pos2) -> bool {
@@ -447,9 +445,9 @@ mod tests {
     }
 
     #[test]
-    fn the_border_appears_after_the_first_fifth_of_the_slider() {
+    fn the_border_grows_with_the_slider() {
         let mut v = View::default();
-        for (slider, border) in [(-1.0, 0.0), (0.0, 0.0), (0.2, 0.0), (0.6, 0.5), (1.0, 1.0)] {
+        for (slider, border) in [(-1.0, 0.0), (0.0, 0.0), (0.5, 0.5), (1.0, 1.0)] {
             v.set_slider(slider);
             assert!((v.border() - border).abs() < 1e-4, "{slider}");
             assert!((v.slider() - slider.clamp(0.0, 1.0)).abs() < 1e-4);
@@ -462,7 +460,7 @@ mod tests {
         assert_eq!(corner_at(r, r.center()), None);
         assert_eq!(corner_at(r, r.min + vec2(3.0, 3.0)), Some(Part::Corner { right: false, bottom: false }));
         assert_eq!(corner_at(r, r.max + vec2(15.0, 15.0)), Some(Part::Corner { right: true, bottom: true }));
-        assert!(on_color_handle(FRAME, r, r.left_center() - vec2(5.0, 0.0)));
+        assert!(on_color_handle(FRAME, r, r.left_top() + vec2(-5.0, 10.0)));
         assert!(!on_color_handle(FRAME, r, r.left_top()));
     }
 }

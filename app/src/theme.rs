@@ -42,7 +42,7 @@ pub const SELECTION: Color32 = Color32::from_rgba_unmultiplied_const(0x37, 0x8e,
 pub const VIEW_FRAME: Color32 = Color32::from_rgb(0xff, 0x50, 0x50);
 pub const ALL: [ThemeId; 4] = [ThemeId::Dark, ThemeId::MediumGray, ThemeId::LightGray, ThemeId::Light];
 
-/// A label colour, and its dark variant for edges. They are the same in all themes.
+/// A label colour on the canvas, and its dark variant for edges. They are the same in all themes.
 pub fn label(label: Label) -> (Color32, Color32) {
     let rgb = Color32::from_rgb;
     match label {
@@ -57,6 +57,16 @@ pub fn label(label: Label) -> (Color32, Color32) {
         Label::Fuchsia => (rgb(0xc0, 0x38, 0xcc), rgb(0x71, 0x0f, 0x74)),
         Label::Violet => (rgb(0xa3, 0x8d, 0xdd), rgb(0x5d, 0x3f, 0x8e)),
         Label::Gray => (rgb(0xac, 0xac, 0xac), rgb(0x57, 0x57, 0x57)),
+    }
+}
+
+/// A label colour in the tree: the dark variant in the dark themes.
+pub fn row_label(color: Label, th: &Theme) -> Color32 {
+    match (th.light, color) {
+        (true, _) => label(color).0,
+        // PhotoCraft's dark gray can't be seen on the medium gray panel.
+        (false, Label::Gray) => Color32::from_gray(0x80),
+        (false, _) => label(color).1,
     }
 }
 

@@ -437,7 +437,7 @@ impl App {
             if let Some(label) = color_label {
                 // From the line to just before the name.
                 let block = Rect::from_x_y_ranges(x + 30.0..=x + 44.0, r.y_range());
-                ui.painter().rect_filled(block, 0.0, theme::label(label).0);
+                ui.painter().rect_filled(block, 0.0, theme::row_label(label, &th));
             }
             // Ties the tasks to their status: a line down from its icon, a little past the row at both ends.
             ui.painter().vline(x + 30.0, r.y_range().expand(5.0), Stroke::new(1.0, th.line));
