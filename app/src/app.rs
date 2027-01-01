@@ -13,6 +13,7 @@ use std::{collections::HashSet, path::Path, sync::Arc, time::Duration};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tab {
     Actions,
+    Layers,
     History,
     Info,
     Settings,

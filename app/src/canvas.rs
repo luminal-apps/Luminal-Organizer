@@ -25,7 +25,8 @@ impl Content {
     fn of(tab: Tab) -> Option<Content> {
         match tab {
             Tab::Actions => Some(Content::Actions),
-            Tab::History | Tab::Info | Tab::Settings => None,
+            // Layers will show the selected layer, once there are any.
+            Tab::Layers | Tab::History | Tab::Info | Tab::Settings => None,
         }
     }
 }

@@ -5,6 +5,7 @@ are not agreed on.
 
 ## Already in the app as placeholders
 
+- **Layers tab**: empty for now, see below.
 - **Info tab**: has Export and Import; what else goes there is not decided.
 
 ## New features
@@ -16,7 +17,7 @@ are not agreed on.
 - **Inactive tasks move to Ideas**: an active task that has not been selected for a set time moves from Active to Ideas
   by itself. Should show "*" before the name as a warning that it should be "bumped"
   - Open questions: how long, whether it can be turned off, and whether tasks with a date are left alone.
-- **Layers tab**: a new vertical tab for any type of data. Pixel layers to store images. Text layers to store notes. Groups.
+- **Layers**: a tab for any type of data. Pixel layers to store images. Text layers to store notes. Groups.
   - The Navigator's canvas plays a completely different role there: it shows the content of the selected layer, such as
     a note, instead of the active tasks.
   - The canvas follows the open panel. Actions shows the active tasks, and Layers the selected layer. The other panels

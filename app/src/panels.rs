@@ -19,7 +19,7 @@ const TITLE: f32 = 40.0;
 const STRIP: f32 = 50.0;
 const BAR: f32 = 50.0;
 /// The flyout buttons. The panels of one group share a tab bar, and a grip separates the groups.
-const GROUPS: [&[Tab]; 2] = [&[Tab::Actions, Tab::History], &[Tab::Info, Tab::Settings]];
+const GROUPS: [&[Tab]; 2] = [&[Tab::Actions, Tab::Layers, Tab::History], &[Tab::Info, Tab::Settings]];
 
 pub fn font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Proportional)
@@ -83,6 +83,7 @@ impl App {
                 self.tree(ui, list);
                 self.toolbar(ui, bar);
             }
+            Tab::Layers => self.empty(ui, body, Msg::LayersSoon),
             Tab::History => {
                 let (list, bar) = body.split_top_bottom_at_y((body.bottom() - BAR).max(body.top()));
                 self.history(ui, list);
@@ -903,6 +904,7 @@ fn text_field(ui: &mut Ui, th: &theme::Theme, value: &mut String, fresh: bool) -
 fn tab_name(tab: Tab) -> Msg {
     match tab {
         Tab::Actions => Msg::Actions,
+        Tab::Layers => Msg::Layers,
         Tab::History => Msg::History,
         Tab::Info => Msg::Info,
         Tab::Settings => Msg::Settings,
@@ -912,6 +914,7 @@ fn tab_name(tab: Tab) -> Msg {
 fn tab_icon(tab: Tab) -> Icon {
     match tab {
         Tab::Actions => Icon::Play,
+        Tab::Layers => Icon::Layers,
         Tab::History => Icon::History,
         Tab::Info => Icon::Info,
         Tab::Settings => Icon::Settings,

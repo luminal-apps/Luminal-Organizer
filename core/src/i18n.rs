@@ -38,6 +38,8 @@ messages! {
     AppName: "Luminal Organizer", "Luminal Organizer";
     Navigator: "Navigator", "Навигатор";
     Actions: "Actions", "Операции";
+    Layers: "Layers", "Слои";
+    LayersSoon: "Layers: coming later", "Слои: появятся позже";
     History: "History", "История";
     Info: "Info", "Инфо";
     Settings: "Settings", "Настройки";
