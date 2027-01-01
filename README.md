@@ -17,7 +17,7 @@ Tasks live in groups (Work, Life, Hobby and your own), each with three statuses.
 | Stop, record, play | Move the task, or all tasks of the selected status, to Backlog, Ideas or Active |
 | Folder | New group |
 | Plus | New task in the selected status, or in Ideas if a group is selected |
-| Bin | Delete a task, a group, or all tasks of a status, with Undo |
+| Bin | Delete a task, a group, or all tasks of a status, with Undo. After a task, the nearest one in its group is selected, first of the same status |
 | Half-filled circle | Adjustments: rename the selected group or task, and set a task's date and time |
 
 Tap an arrow or double-tap a group to fold it, and double-tap a task for its adjustments.

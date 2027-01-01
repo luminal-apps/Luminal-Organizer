@@ -473,6 +473,18 @@ impl Document {
         }
     }
 
+    /// What to select once the task that was at `index` is gone: the one that took its place, or the one before it.
+    /// With none left in the status, the nearest task of the group, first below, then above. In an empty group, the
+    /// status itself.
+    pub fn neighbour(&self, group: u64, status: Status, index: usize) -> Option<Item> {
+        let g = self.group(group)?;
+        let same = &g.list(status).tasks;
+        let below = || Status::ALL.into_iter().skip_while(|s| *s != status).find_map(|s| g.list(s).tasks.first());
+        let above = || Status::ALL.into_iter().take_while(|s| *s != status).filter_map(|s| g.list(s).tasks.last()).last();
+        let task = same.get(index).or(same.last()).or_else(below).or_else(above);
+        Some(task.map_or(Item::List(group, status), |t| Item::Task(t.id)))
+    }
+
     /// Puts back what `remove` took, right after it. `None` when the task's group is gone too.
     pub fn restore(&mut self, removed: Removed) -> Option<Item> {
         match removed {
@@ -619,6 +631,29 @@ mod tests {
         assert!(!d.exists(Item::Task(t)));
         d.restore(gone);
         assert_eq!(d, before);
+    }
+
+    #[test]
+    fn after_a_deletion_the_nearest_task_is_next_with_its_status_first() {
+        let mut d = Document::sample(Lang::En);
+        let g = d.add_group("Trip");
+        let [a, i1, i2, i3, b] = [Status::Active, Status::Ideas, Status::Ideas, Status::Ideas, Status::Backlog]
+            .map(|s| d.add_task(g, s, "x").unwrap());
+        let order: Vec<u64> = d.group(g).unwrap().ideas.tasks.iter().map(|t| t.id).collect();
+        assert_eq!(order.len(), [i1, i2, i3].len());
+        let mut delete = |id| {
+            let (group, status, index) = d.locate(id).unwrap();
+            d.remove(Item::Task(id)).unwrap();
+            d.neighbour(group, status, index)
+        };
+        // The one below, then the one above, then the other statuses: below first.
+        assert_eq!(delete(order[1]), Some(Item::Task(order[2])));
+        assert_eq!(delete(order[2]), Some(Item::Task(order[0])));
+        assert_eq!(delete(order[0]), Some(Item::Task(b)));
+        assert_eq!(delete(b), Some(Item::Task(a)));
+        // Other groups have tasks, but are left alone.
+        assert_eq!(delete(a), Some(Item::List(g, Status::Active)));
+        assert_eq!(d.neighbour(999, Status::Active, 0), None);
     }
 
     #[test]

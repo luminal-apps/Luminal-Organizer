@@ -347,7 +347,10 @@ impl App {
 
     pub fn delete(&mut self, ctx: &egui::Context, item: Item) {
         if let Some(removed) = self.doc.remove(item) {
-            self.selected = None;
+            self.selected = match &removed {
+                Removed::Task { group, status, index, .. } => self.doc.neighbour(*group, *status, *index),
+                _ => None,
+            };
             self.save();
             self.say(ctx, Msg::Deleted, Some(Undo::Delete(removed)));
         }
