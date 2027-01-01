@@ -149,7 +149,7 @@ pub struct Canvas {
     /// The group on the canvas.
     group: Option<u64>,
     grab: Option<Grab>,
-    /// The selected task, if its handles are shown: only after it was touched on the canvas.
+    /// The selected task, if its handles are shown: only after a tap on its card when it was already selected.
     pub handles: Option<u64>,
 }
 
@@ -330,7 +330,7 @@ impl App {
         let task = Some(Item::Task(card.task));
         if self.selected != task {
             self.selected = task;
-            self.canvas.handles = Some(card.task);
+            self.canvas.handles = None;
         }
         Grab::Card { task: card.task, part: Part::Inside, from: card.area, start }
     }
@@ -344,9 +344,11 @@ impl App {
         if handles.is_some_and(|c| on_color_handle(frame, self.canvas.view.rect(frame, &c.area), at)) {
             Popup::open_id(ui.ctx(), palette_id());
         } else if let Some(card) = self.card_at(frame, at) {
-            self.selected = Some(Item::Task(card.task));
-            // Another tap hides the handles.
-            self.canvas.handles = if self.canvas.handles == Some(card.task) { None } else { Some(card.task) };
+            let task = Some(Item::Task(card.task));
+            // The first tap only selects. Further ones show and hide the handles.
+            let show = self.selected == task && self.canvas.handles != Some(card.task);
+            self.selected = task;
+            self.canvas.handles = show.then_some(card.task);
         } else if let Some(group) = self.canvas.group {
             // Nothing selected would empty the canvas.
             self.selected = Some(Item::List(group, Status::Active));
