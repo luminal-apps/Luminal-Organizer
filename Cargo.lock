@@ -1666,7 +1666,7 @@ dependencies = [
 
 [[package]]
 name = "organizer-app"
-version = "0.1.39"
+version = "0.1.40"
 dependencies = [
  "android_logger",
  "eframe",
@@ -1679,7 +1679,7 @@ dependencies = [
 
 [[package]]
 name = "organizer-core"
-version = "0.1.39"
+version = "0.1.40"
 dependencies = [
  "serde",
  "serde_json",

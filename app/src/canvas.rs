@@ -147,13 +147,13 @@ pub struct Canvas {
     /// The group on the canvas.
     group: Option<u64>,
     grab: Option<Grab>,
-    /// The selected task, if a tap has hidden its handles.
-    bare: Option<u64>,
+    /// The selected task, if its handles are shown: only after it was touched on the canvas.
+    pub handles: Option<u64>,
 }
 
 impl Default for Canvas {
     fn default() -> Self {
-        Canvas { content: Content::Actions, view: View::default(), group: None, grab: None, bare: None }
+        Canvas { content: Content::Actions, view: View::default(), group: None, grab: None, handles: None }
     }
 }
 
@@ -172,12 +172,12 @@ impl App {
             self.canvas.content = content;
         }
         let p = ui.painter().with_clip_rect(frame);
-        p.rect_filled(frame, 2.0, self.theme().sunken);
+        p.rect_filled(frame, 0.0, self.theme().sunken);
         match self.canvas.content {
             Content::Actions => self.task_canvas(ui, frame, &p),
         }
         let border = VIEW_FRAME.gamma_multiply(self.canvas.view.border());
-        p.rect_stroke(frame, 3.0, Stroke::new(2.0, border), StrokeKind::Inside);
+        p.rect_stroke(frame, 0.0, Stroke::new(2.0, border), StrokeKind::Inside);
     }
 
     /// The active tasks of the selected group, the top one last.
@@ -203,7 +203,7 @@ impl App {
             // Each group has a canvas of its own, seen as a whole at first.
             self.canvas = Canvas { group, ..Canvas::default() };
         }
-        self.canvas.bare = self.canvas.bare.filter(|t| self.selected == Some(Item::Task(*t)));
+        self.canvas.handles = self.canvas.handles.filter(|t| self.selected == Some(Item::Task(*t)));
         self.canvas.view.settle(frame);
         self.touch_cards(ui, frame);
         // The canvas is a page with colours of its own, whatever the theme of the panels is.
@@ -236,12 +236,9 @@ impl App {
                 p.with_clip_rect(r.intersect(frame)).galley(inside.min, g, ink);
             }
         }
-        if let Some(card) = cards.last().filter(|c| self.selected == Some(Item::Task(c.task))) {
+        if let Some(card) = cards.last().filter(|c| self.canvas.handles == Some(c.task)) {
             let r = self.canvas.view.rect(frame, &card.area);
             p.rect_stroke(r, 0.0, Stroke::new(1.5, ACCENT), StrokeKind::Middle);
-            if self.canvas.bare.is_some() {
-                return;
-            }
             for c in CORNERS {
                 let handle = Rect::from_center_size(corner(r, c), Vec2::splat(9.0));
                 p.rect(handle, 0.0, Color32::WHITE, Stroke::new(1.5, ACCENT), StrokeKind::Inside);
@@ -310,14 +307,9 @@ impl App {
         }
     }
 
-    /// The selected card, if it is on the canvas.
-    fn selected_card(&self) -> Option<Shown> {
-        self.cards().pop().filter(|c| self.selected == Some(Item::Task(c.task)))
-    }
-
-    /// The selected card, unless its handles are hidden.
+    /// The selected card, if its handles are shown.
     fn card_with_handles(&self) -> Option<Shown> {
-        self.selected_card().filter(|_| self.canvas.bare.is_none())
+        self.cards().pop().filter(|c| self.canvas.handles == Some(c.task))
     }
 
     /// The top card under a finger.
@@ -333,7 +325,11 @@ impl App {
             return Grab::Card { task: card.task, part, from: card.area, start };
         }
         let Some(card) = self.card_at(frame, start) else { return Grab::View };
-        self.selected = Some(Item::Task(card.task));
+        let task = Some(Item::Task(card.task));
+        if self.selected != task {
+            self.selected = task;
+            self.canvas.handles = Some(card.task);
+        }
         Grab::Card { task: card.task, part: Part::Inside, from: card.area, start }
     }
 
@@ -346,12 +342,9 @@ impl App {
         if handles.is_some_and(|c| on_color_handle(frame, self.canvas.view.rect(frame, &c.area), at)) {
             Popup::open_id(ui.ctx(), palette_id());
         } else if let Some(card) = self.card_at(frame, at) {
-            let task = Some(Item::Task(card.task));
-            if self.selected == task {
-                // Another tap hides the handles, or shows them again.
-                self.canvas.bare = if self.canvas.bare.is_some() { None } else { Some(card.task) };
-            }
-            self.selected = task;
+            self.selected = Some(Item::Task(card.task));
+            // Another tap hides the handles.
+            self.canvas.handles = if self.canvas.handles == Some(card.task) { None } else { Some(card.task) };
         } else if let Some(group) = self.canvas.group {
             // Nothing selected would empty the canvas.
             self.selected = Some(Item::List(group, Status::Active));

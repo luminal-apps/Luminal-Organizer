@@ -454,6 +454,7 @@ impl App {
                 self.double_tap.reset();
             } else {
                 self.selected = Some(item);
+                self.canvas.handles = None;
             }
             // The arrow folds on every tap, the rest of the row on a double tap.
             match item {
