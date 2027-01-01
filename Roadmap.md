@@ -5,10 +5,6 @@ are not agreed on.
 
 ## Already in the app as placeholders
 
-- **Canvas** (behind the Navigator's red frame): active tasks as rectangles that can be moved freely. The Navigator
-  shows a miniature, and the red frame the visible part.
-  - *Suggested:* tapping the Navigator opens the canvas full screen, and Back returns to the panels.
-  - Colour coding tasks in Active and in the canvas
 - **Info tab**: has Export and Import; what else goes there is not decided.
 
 ## New features
@@ -20,7 +16,9 @@ are not agreed on.
 - **Inactive tasks move to Ideas**: an active task that has not been selected for a set time moves from Active to Ideas
   by itself. Should show "*" before the name as a warning that it should be "bumped"
   - Open questions: how long, whether it can be turned off, and whether tasks with a date are left alone.
-- **Layers tab**: a new vertical tab for any type of data. Pixel layers to store images. Text layers to store notes. Groups
+- **Layers tab**: a new vertical tab for any type of data. Pixel layers to store images. Text layers to store notes. Groups.
+  The canvas shows the content of the selected layer then. On tabs without a canvas of their own (History, Info,
+  Settings) the last content stays.
 - **Info about not obvious features**: goes into info panel
 
 ## Decided against

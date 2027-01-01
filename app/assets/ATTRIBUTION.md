@@ -7,4 +7,4 @@
 | `fonts/Inter-*.ttf` | [Inter](https://github.com/rsms/inter), copied from PhotoCraft | OFL 1.1, `fonts/OFL-Inter.txt` |
 | Letters in `android/res/drawable/ic_foreground.xml` | Outlines from Inter Medium | OFL 1.1, `fonts/OFL-Inter.txt` |
 | `fonts/JetBrainsMono-Regular.ttf` | [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), copied from PhotoCraft | OFL 1.1, `fonts/OFL-JetBrainsMono.txt` |
-| Colours in `src/theme.rs` | craft-libs' `pro`, `artcraft` and `pro-light-gray` themes | MIT OR Apache-2.0, `icons/LICENSE-craft-libs.txt` |
+| Colours in `src/theme.rs` | craft-libs' `pro`, `artcraft` and `pro-light-gray` themes, and its label colours | MIT OR Apache-2.0, `icons/LICENSE-craft-libs.txt` |

@@ -24,6 +24,9 @@ Tap an arrow or double-tap a group to fold it, and double-tap a task for its adj
 Hold a task or a group and drag it to move it; a blue line shows where it will land. Tasks can go to any status
 and group, and dropped on a folded group they go to its Ideas.
 A task can have a date and time, chosen with Android's own pickers and shown at the right of its row.
+The Navigator is a canvas with the active tasks of the selected group, each in a colour of its own. Drag a task to
+move it, or tap it for handles: the corners resize it, and the round one changes its colour. Zoom up to 400 % and move
+around with two fingers, or use the slider. The red border shows that the whole canvas is visible.
 Settings has four interface brightnesses, two languages, English and Russian, and 24-hour or 12-hour time.
 Info has Export and Import: all tasks and settings as one JSON file, for a backup or another phone. Import replaces
 what is in the app.
@@ -32,7 +35,7 @@ History lists the deleted tasks, also those of deleted groups, with the latest o
 in its group and status, with Undo. The bin deletes the checked ones for good, without asking, and the frame
 checks or unchecks all. To check several in a row, tap the checkbox of the first and hold the last.
 
-Not made yet: the canvas behind the navigator. This and further plans are in [Roadmap.md](Roadmap.md).
+Further plans are in [Roadmap.md](Roadmap.md).
 
 ## Build
 

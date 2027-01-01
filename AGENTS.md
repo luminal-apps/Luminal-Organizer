@@ -30,6 +30,8 @@ Luminal Organizer is a task organizer for Android phones with the look of an ima
 | `core/` | Tasks, storage, translations. No UI; the tests for logic go here |
 | `app/src/app.rs` | State, and everything that changes tasks |
 | `app/src/panels.rs` | Drawing: each panel paints itself into a rectangle |
+| `core/src/card.rs` | Colours and places of active tasks on the canvas |
+| `app/src/canvas.rs` | The canvas in the Navigator: zoom, gestures, cards |
 | `app/src/drag.rs` | Where a dragged task or group lands |
 | `app/src/platform.rs` | Calls between Rust and Java |
 | `app/src/touch.rs` | Repairs touch events, see below |
@@ -44,6 +46,9 @@ Luminal Organizer is a task organizer for Android phones with the look of an ima
   in `platform.rs` (`open_box`) and `MainActivity.Colors`.
 - **One dialog at a time:** `App::dialog` (`enum Dialog`) holds the open one. Java must answer every request to open
   one, also when it refuses: until then no other dialog opens.
+- **Canvas:** `canvas::Content` says what it shows; only tabs with a canvas of their own change it. Areas are parts of
+  the canvas (0 to 1), not points. Its colours are always those of the light theme.
+- **Cards** are made by `Document::lay_out`, which `App::save` calls: save after each change to the tasks.
 - **Dates** are the wall clock's, without a time zone, stored as `2027-01-07T14:00` (`core/src/when.rs`). Only
   `i18n::date_time` puts them in words; Java asks it through `dateText`.
 - **JNI names:** the `Java_io_github_luminal_1apps_organizer_…` functions must match the Java package, class and method.
