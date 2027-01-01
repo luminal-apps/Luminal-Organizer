@@ -5,11 +5,14 @@ use crate::theme::{self, ACCENT, VIEW_FRAME};
 use eframe::egui::{
     self, Align2, Color32, Id, Painter, Popup, Pos2, Rect, Sense, SetOpenCommand, Stroke, StrokeKind, Ui, Vec2, pos2, vec2,
 };
-use organizer_core::{Area, Item, Label, Msg, ThemeId};
+use organizer_core::{Area, Item, Label, Msg, Status, ThemeId};
 
 const MAX_ZOOM: f32 = 4.0;
-/// How far the slider goes until the red border is gone.
-const BORDER_FADE: f32 = 0.2;
+/// Where on the slider the red border begins to appear.
+const BORDER_START: f32 = 0.2;
+/// The width of the palette: six colours, and its edges.
+const PALETTE: f32 = 6.0 * 44.0 + 18.0;
+const ASPECT: f32 = 16.0 / 9.0;
 /// How near a finger must be to a handle.
 const REACH: f32 = 20.0;
 
@@ -29,17 +32,17 @@ impl Content {
     }
 }
 
-/// The part of the canvas on screen. The canvas is 1 × 1 and fills the frame it is drawn in when zoomed out.
+/// The part of the canvas on screen. The canvas is 1 × 1 in its own measure, and 16:9 on screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View {
     zoom: f32,
-    /// The point of the canvas at the left top of the frame.
-    origin: Vec2,
+    /// The point of the canvas in the middle of the frame.
+    center: Vec2,
 }
 
 impl Default for View {
     fn default() -> Self {
-        View { zoom: 1.0, origin: Vec2::ZERO }
+        View { zoom: 1.0, center: Vec2::splat(0.5) }
     }
 }
 
@@ -48,16 +51,30 @@ impl View {
         self.zoom
     }
 
-    /// Zooms, and keeps the point in place that is at `at`, counted in parts of the frame.
-    pub fn zoom_by(&mut self, at: Vec2, factor: f32) {
-        let old = self.zoom;
-        self.zoom = (old * factor).clamp(1.0, MAX_ZOOM);
-        self.shift(at / old - at / self.zoom);
+    /// Zooms around the middle of the frame.
+    pub fn zoom_by(&mut self, factor: f32) {
+        self.zoom = (self.zoom * factor).clamp(1.0, MAX_ZOOM);
     }
 
-    /// Moves the view, in parts of the canvas, as far as its edges.
-    fn shift(&mut self, by: Vec2) {
-        self.origin = (self.origin + by).clamp(Vec2::ZERO, Vec2::splat(1.0 - 1.0 / self.zoom));
+    /// Zooms, and keeps the point of the canvas in place that is at `at` on screen.
+    fn zoom_at(&mut self, frame: Rect, at: Pos2, factor: f32) {
+        let off = at - frame.center();
+        let old = off / self.size(frame);
+        self.zoom_by(factor);
+        self.center += old - off / self.size(frame);
+        self.settle(frame);
+    }
+
+    /// Moves the canvas on screen, as far as its edges.
+    fn pan(&mut self, frame: Rect, by: Vec2) {
+        self.center -= by / self.size(frame);
+        self.settle(frame);
+    }
+
+    /// Leaves no empty space beside the canvas that it could fill. Where it is smaller than the frame, it is in the middle.
+    fn settle(&mut self, frame: Rect) {
+        let half = (frame.size() / self.size(frame) / 2.0).min(Vec2::splat(0.5));
+        self.center = self.center.clamp(half, Vec2::splat(1.0) - half);
     }
 
     /// Where the slider is, from 0 to 1. Logarithmic, so that each part of it zooms by the same factor.
@@ -65,24 +82,24 @@ impl View {
         self.zoom.ln() / MAX_ZOOM.ln()
     }
 
-    /// Zooms around the middle of the frame.
     pub fn set_slider(&mut self, at: f32) {
-        self.zoom_by(Vec2::splat(0.5), MAX_ZOOM.powf(at.clamp(0.0, 1.0)) / self.zoom);
+        self.zoom = MAX_ZOOM.powf(at.clamp(0.0, 1.0));
     }
 
-    /// How strong the border is: it shows that the whole canvas is visible.
+    /// How strong the red border is: the more, the further the view is zoomed in.
     fn border(&self) -> f32 {
-        (1.0 - self.slider() / BORDER_FADE).clamp(0.0, 1.0)
+        ((self.slider() - BORDER_START) / (1.0 - BORDER_START)).clamp(0.0, 1.0)
     }
 
-    /// The size of the whole canvas on screen.
+    /// The size of the whole canvas on screen. Zoomed out, it just fits into the frame.
     fn size(&self, frame: Rect) -> Vec2 {
-        frame.size() * self.zoom
+        let width = frame.width().min(frame.height() * ASPECT);
+        vec2(width, width / ASPECT) * self.zoom
     }
 
     fn rect(&self, frame: Rect, a: &Area) -> Rect {
         let size = self.size(frame);
-        Rect::from_min_size(frame.min + (vec2(a.x, a.y) - self.origin) * size, vec2(a.w, a.h) * size)
+        Rect::from_min_size(frame.center() + (vec2(a.x, a.y) - self.center) * size, vec2(a.w, a.h) * size)
     }
 }
 
@@ -107,9 +124,9 @@ fn corner_at(r: Rect, at: Pos2) -> Option<Part> {
     (off.x <= reach.x && off.y <= reach.y).then_some(Part::Corner { right, bottom })
 }
 
-/// The round handle for the colour: in the middle of the upper edge, or as near to it as is visible.
+/// The round handle for the colour: in the middle of the left edge, or as near to it as is visible.
 fn color_handle(frame: Rect, r: Rect) -> Pos2 {
-    frame.shrink(11.0).clamp(r.center_top())
+    frame.shrink(11.0).clamp(r.left_center())
 }
 
 fn on_color_handle(frame: Rect, r: Rect, at: Pos2) -> bool {
@@ -132,11 +149,13 @@ pub struct Canvas {
     /// The group on the canvas.
     group: Option<u64>,
     grab: Option<Grab>,
+    /// The selected task, if a tap has hidden its handles.
+    bare: Option<u64>,
 }
 
 impl Default for Canvas {
     fn default() -> Self {
-        Canvas { content: Content::Actions, view: View::default(), group: None, grab: None }
+        Canvas { content: Content::Actions, view: View::default(), group: None, grab: None, bare: None }
     }
 }
 
@@ -154,9 +173,8 @@ impl App {
         if let Some(content) = Content::of(self.tab) {
             self.canvas.content = content;
         }
-        // The canvas is a page with colours of its own, whatever the theme of the panels is.
         let p = ui.painter().with_clip_rect(frame);
-        p.rect_filled(frame, 2.0, theme::theme(ThemeId::Light).sunken);
+        p.rect_filled(frame, 2.0, self.theme().sunken);
         match self.canvas.content {
             Content::Actions => self.task_canvas(ui, frame, &p),
         }
@@ -187,13 +205,19 @@ impl App {
             // Each group has a canvas of its own, seen as a whole at first.
             self.canvas = Canvas { group, ..Canvas::default() };
         }
+        self.canvas.bare = self.canvas.bare.filter(|t| self.selected == Some(Item::Task(*t)));
+        self.canvas.view.settle(frame);
         self.touch_cards(ui, frame);
+        // The canvas is a page with colours of its own, whatever the theme of the panels is.
+        let page = self.canvas.view.rect(frame, &Area { x: 0.0, y: 0.0, w: 1.0, h: 1.0 });
+        let (fill, line) = (theme::theme(ThemeId::Light).panel, Stroke::new(1.0, self.theme().line));
+        p.rect(page, 0.0, fill, line, StrokeKind::Inside);
 
         let cards = self.cards();
         if cards.is_empty() {
             let msg = if group.is_some() { Msg::CanvasEmpty } else { Msg::CanvasNoGroup };
             let color = theme::theme(ThemeId::Light).muted;
-            let g = text(ui, self.t(msg), font(14.0), color, frame.width() - 24.0, 2);
+            let g = text(ui, self.t(msg), font(14.0), color, page.width() - 24.0, 2);
             p.galley(Align2::CENTER_CENTER.anchor_size(frame.center(), g.size()).min, g, color);
         }
         for card in &cards {
@@ -217,6 +241,9 @@ impl App {
         if let Some(card) = cards.last().filter(|c| self.selected == Some(Item::Task(c.task))) {
             let r = self.canvas.view.rect(frame, &card.area);
             p.rect_stroke(r, 0.0, Stroke::new(1.5, ACCENT), StrokeKind::Middle);
+            if self.canvas.bare.is_some() {
+                return;
+            }
             for c in CORNERS {
                 let handle = Rect::from_center_size(corner(r, c), Vec2::splat(9.0));
                 p.rect(handle, 0.0, Color32::WHITE, Stroke::new(1.5, ACCENT), StrokeKind::Inside);
@@ -226,7 +253,10 @@ impl App {
                 p.circle(at, 8.0, theme::label(card.label).0, Stroke::new(2.0, Color32::WHITE));
                 p.circle_stroke(at, 9.5, Stroke::new(1.5, ACCENT));
             }
-            self.palette(ui, card, Rect::from_center_size(color_handle(frame, r), Vec2::splat(20.0)));
+            // Far enough to the left for the palette to fit below.
+            let handle = Rect::from_center_size(color_handle(frame, r), Vec2::splat(20.0));
+            let left = handle.left().min(frame.right() - PALETTE).max(frame.left());
+            self.palette(ui, card, handle.with_min_x(left).with_max_x(left + 20.0));
         }
     }
 
@@ -242,9 +272,8 @@ impl App {
             // The first finger may have begun to move a card.
             self.put_card_back();
             self.canvas.grab = Some(Grab::View);
-            let view = &mut self.canvas.view;
-            view.shift(-touch.translation_delta / view.size(frame));
-            view.zoom_by((touch.center_pos - frame.min) / frame.size(), touch.zoom_delta);
+            self.canvas.view.pan(frame, touch.translation_delta);
+            self.canvas.view.zoom_at(frame, touch.center_pos, touch.zoom_delta);
         } else if re.dragged() || re.drag_stopped() {
             if self.canvas.grab.is_none() {
                 let start = origin.or(re.interact_pointer_pos()).unwrap_or(frame.center());
@@ -262,7 +291,7 @@ impl App {
                         self.doc.set_area(task, area);
                     }
                 }
-                _ => view.shift(-delta / view.size(frame)),
+                _ => view.pan(frame, delta),
             }
         } else if let (true, None, Some(at)) = (re.clicked(), self.canvas.grab, re.interact_pointer_pos()) {
             self.tap_card(ui, frame, at);
@@ -288,6 +317,11 @@ impl App {
         self.cards().pop().filter(|c| self.selected == Some(Item::Task(c.task)))
     }
 
+    /// The selected card, unless its handles are hidden.
+    fn card_with_handles(&self) -> Option<Shown> {
+        self.selected_card().filter(|_| self.canvas.bare.is_none())
+    }
+
     /// The top card under a finger.
     fn card_at(&self, frame: Rect, at: Pos2) -> Option<Shown> {
         self.cards().into_iter().rev().find(|c| self.canvas.view.rect(frame, &c.area).contains(at))
@@ -295,7 +329,7 @@ impl App {
 
     /// What a finger takes that begins to move here. A card becomes the selected one.
     fn grab_at(&mut self, frame: Rect, start: Pos2) -> Grab {
-        if let Some(card) = self.selected_card()
+        if let Some(card) = self.card_with_handles()
             && let Some(part) = corner_at(self.canvas.view.rect(frame, &card.area), start)
         {
             return Grab::Card { task: card.task, part, from: card.area, start };
@@ -310,14 +344,19 @@ impl App {
         if Popup::is_id_open(ui.ctx(), palette_id()) {
             return;
         }
-        let selected = self.selected_card();
-        if selected.is_some_and(|c| on_color_handle(frame, self.canvas.view.rect(frame, &c.area), at)) {
+        let handles = self.card_with_handles();
+        if handles.is_some_and(|c| on_color_handle(frame, self.canvas.view.rect(frame, &c.area), at)) {
             Popup::open_id(ui.ctx(), palette_id());
         } else if let Some(card) = self.card_at(frame, at) {
-            self.selected = Some(Item::Task(card.task));
-        } else if let (Some(Item::Task(_)), Some(group)) = (self.selected, self.canvas.group) {
+            let task = Some(Item::Task(card.task));
+            if self.selected == task {
+                // Another tap hides the handles, or shows them again.
+                self.canvas.bare = if self.canvas.bare.is_some() { None } else { Some(card.task) };
+            }
+            self.selected = task;
+        } else if let Some(group) = self.canvas.group {
             // Nothing selected would empty the canvas.
-            self.selected = Some(Item::Group(group));
+            self.selected = Some(Item::List(group, Status::Active));
         }
     }
 
@@ -369,28 +408,48 @@ mod tests {
 
     const FRAME: Rect = Rect { min: pos2(10.0, 20.0), max: pos2(410.0, 220.0) };
 
+    const WHOLE: Area = Area { x: 0.0, y: 0.0, w: 1.0, h: 1.0 };
+
     #[test]
     fn zooming_keeps_the_point_between_the_fingers() {
         let mut v = View::default();
-        let at = vec2(0.25, 0.75);
-        for factor in [1.5, 2.0, 0.9] {
-            let point = v.origin + at / v.zoom;
-            v.zoom_by(at, factor);
-            assert!((v.origin + at / v.zoom - point).length() < 1e-5);
+        // The frame is wider than 16:9, so first zoom until the canvas fills it.
+        v.zoom_by(1.5);
+        let at = pos2(110.0, 170.0);
+        let under = |v: &View| {
+            let r = v.rect(FRAME, &WHOLE);
+            (at - r.min) / r.size()
+        };
+        for factor in [1.5, 1.5, 0.9] {
+            let point = under(&v);
+            v.zoom_at(FRAME, at, factor);
+            assert!((under(&v) - point).length() < 1e-5);
         }
-        v.zoom_by(at, 99.0);
+        v.zoom_at(FRAME, at, 99.0);
         assert_eq!(v.zoom, MAX_ZOOM);
-        // Zoomed out, the canvas fills the frame again.
-        v.zoom_by(at, 0.001);
-        assert_eq!(v, View::default());
-        v.shift(vec2(0.3, -0.3));
-        assert_eq!(v, View::default());
     }
 
     #[test]
-    fn the_border_fades_over_the_first_fifth_of_the_slider() {
+    fn the_canvas_is_16_by_9_and_leaves_no_space_it_could_fill() {
+        let tall = Rect::from_min_size(Pos2::ZERO, vec2(300.0, 300.0));
+        for frame in [FRAME, tall] {
+            let mut v = View::default();
+            v.pan(frame, vec2(50.0, -50.0));
+            let r = v.rect(frame, &WHOLE);
+            assert!((r.aspect_ratio() - ASPECT).abs() < 1e-3);
+            assert!((r.center() - frame.center()).length() < 1e-3 && frame.expand(0.01).contains_rect(r));
+            v.zoom_by(3.0);
+            for by in [vec2(9999.0, 9999.0), vec2(-9999.0, -9999.0)] {
+                v.pan(frame, by);
+                assert!(v.rect(frame, &WHOLE).expand(0.01).contains_rect(frame));
+            }
+        }
+    }
+
+    #[test]
+    fn the_border_appears_after_the_first_fifth_of_the_slider() {
         let mut v = View::default();
-        for (slider, border) in [(0.0, 1.0), (0.1, 0.5), (0.2, 0.0), (1.0, 0.0), (-1.0, 1.0)] {
+        for (slider, border) in [(-1.0, 0.0), (0.0, 0.0), (0.2, 0.0), (0.6, 0.5), (1.0, 1.0)] {
             v.set_slider(slider);
             assert!((v.border() - border).abs() < 1e-4, "{slider}");
             assert!((v.slider() - slider.clamp(0.0, 1.0)).abs() < 1e-4);
@@ -403,7 +462,7 @@ mod tests {
         assert_eq!(corner_at(r, r.center()), None);
         assert_eq!(corner_at(r, r.min + vec2(3.0, 3.0)), Some(Part::Corner { right: false, bottom: false }));
         assert_eq!(corner_at(r, r.max + vec2(15.0, 15.0)), Some(Part::Corner { right: true, bottom: true }));
-        assert!(on_color_handle(FRAME, r, r.center_top() - vec2(0.0, 5.0)));
+        assert!(on_color_handle(FRAME, r, r.left_center() - vec2(5.0, 0.0)));
         assert!(!on_color_handle(FRAME, r, r.left_top()));
     }
 }

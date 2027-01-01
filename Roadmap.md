@@ -24,3 +24,5 @@ are not agreed on.
 ## Decided against
 
 - The `«` button that collapses the panels.
+- The canvas in full screen, also when the phone is turned: it has the full width already.
+- Opening "Task adjustments" by a double tap on the canvas.

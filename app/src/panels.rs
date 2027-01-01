@@ -166,7 +166,9 @@ impl App {
                 ui.painter().vline(c.x, c.y - 6.0..=c.y + 6.0, stroke);
             }
             if re.clicked() {
-                self.canvas.view.zoom_by(Vec2::splat(0.5), factor);
+                self.canvas.view.zoom_by(factor);
+                // The canvas is drawn already.
+                ui.ctx().request_repaint();
             }
         }
         let track = Rect::from_x_y_ranges(minus.right() + 6.0..=plus.left() - 6.0, mid - 20.0..=mid + 20.0);
@@ -174,6 +176,7 @@ impl App {
             let re = ui.interact(track, Id::unique("zoom"), Sense::click_and_drag());
             if let Some(at) = re.interact_pointer_pos() {
                 self.canvas.view.set_slider((at.x - track.left()) / track.width());
+                ui.ctx().request_repaint();
             }
             let x = track.left() + self.canvas.view.slider() * track.width();
             ui.painter().hline(track.x_range(), mid, Stroke::new(3.0, th.edge));
@@ -431,11 +434,13 @@ impl App {
         if let Some(icon) = icon {
             self.icons.paint(ui.painter(), icon, pos2(x + 30.0, mid), 22.0, color);
         } else {
+            if let Some(label) = color_label {
+                // From the line to just before the name.
+                let block = Rect::from_x_y_ranges(x + 30.0..=x + 44.0, r.y_range());
+                ui.painter().rect_filled(block, 0.0, theme::label(label).0);
+            }
             // Ties the tasks to their status: a line down from its icon, a little past the row at both ends.
             ui.painter().vline(x + 30.0, r.y_range().expand(5.0), Stroke::new(1.0, th.line));
-            if let Some(label) = color_label {
-                ui.painter().circle_filled(pos2(x + 30.0, mid), 6.0, theme::label(label).0);
-            }
         }
         x += 48.0;
         let (size, lines) = if icon.is_some() { (16.0, 1) } else { (15.0, 2) };
