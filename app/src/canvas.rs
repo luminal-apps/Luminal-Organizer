@@ -10,7 +10,7 @@ use organizer_core::{Area, Item, Label, Msg, Status, ThemeId};
 const MAX_ZOOM: f32 = 4.0;
 /// The width of the palette: six colours, and its edges.
 const PALETTE: f32 = 6.0 * 44.0 + 18.0;
-const ASPECT: f32 = 16.0 / 9.0;
+const ASPECT: f32 = 16.0 / 10.0;
 /// How near a finger must be to a handle.
 const REACH: f32 = 20.0;
 
@@ -30,7 +30,7 @@ impl Content {
     }
 }
 
-/// The part of the canvas on screen. The canvas is 1 × 1 in its own measure, and 16:9 on screen.
+/// The part of the canvas on screen. The canvas is 1 × 1 in its own measure, and 16:10 on screen.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View {
     zoom: f32,
@@ -84,9 +84,10 @@ impl View {
         self.zoom = MAX_ZOOM.powf(at.clamp(0.0, 1.0));
     }
 
-    /// How strong the red border is: the more, the further the view is zoomed in.
+    /// How strong the red border is: the more, the further the view is zoomed in. Logarithmic, so that it is soon
+    /// easy to see: half as strong as it gets at a quarter of the slider.
     fn border(&self) -> f32 {
-        self.slider()
+        (1.0 + 9.0 * self.slider()).log10()
     }
 
     /// The size of the whole canvas on screen. Zoomed out, it just fits into the frame.
@@ -404,7 +405,7 @@ mod tests {
     #[test]
     fn zooming_keeps_the_point_between_the_fingers() {
         let mut v = View::default();
-        // The frame is wider than 16:9, so first zoom until the canvas fills it.
+        // The frame is wider than 16:10, so first zoom until the canvas fills it.
         v.zoom_by(1.5);
         let at = pos2(110.0, 170.0);
         let under = |v: &View| {
@@ -421,7 +422,7 @@ mod tests {
     }
 
     #[test]
-    fn the_canvas_is_16_by_9_and_leaves_no_space_it_could_fill() {
+    fn the_canvas_is_16_by_10_and_leaves_no_space_it_could_fill() {
         let tall = Rect::from_min_size(Pos2::ZERO, vec2(300.0, 300.0));
         for frame in [FRAME, tall] {
             let mut v = View::default();
@@ -440,9 +441,9 @@ mod tests {
     #[test]
     fn the_border_grows_with_the_slider() {
         let mut v = View::default();
-        for (slider, border) in [(-1.0, 0.0), (0.0, 0.0), (0.5, 0.5), (1.0, 1.0)] {
+        for (slider, border) in [(-1.0, 0.0), (0.0, 0.0), (0.25, 0.512), (0.5, 0.740), (1.0, 1.0)] {
             v.set_slider(slider);
-            assert!((v.border() - border).abs() < 1e-4, "{slider}");
+            assert!((v.border() - border).abs() < 1e-3, "{slider}");
             assert!((v.slider() - slider.clamp(0.0, 1.0)).abs() < 1e-4);
         }
     }

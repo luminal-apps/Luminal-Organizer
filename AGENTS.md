@@ -47,7 +47,7 @@ Luminal Organizer is a task organizer for Android phones with the look of an ima
 - **One dialog at a time:** `App::dialog` (`enum Dialog`) holds the open one. Java must answer every request to open
   one, also when it refuses: until then no other dialog opens.
 - **Canvas:** `canvas::Content` says what it shows; only tabs with a canvas of their own change it. Areas are parts of
-  the 16:9 page (0 to 1), not points. The page always has the colours of the light theme, the space beside it those of
+  the 16:10 page (0 to 1), not points. The page always has the colours of the light theme, the space beside it those of
   the current one.
 - **Cards** are made by `Document::lay_out`, which `App::save` calls: save after each change to the tasks.
 - **Dates** are the wall clock's, without a time zone, stored as `2027-01-07T14:00` (`core/src/when.rs`). Only
