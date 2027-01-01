@@ -33,10 +33,12 @@ pub fn repair(events: &mut Vec<Event>, mut last: Option<Pos2>) {
     let mut out = Vec::with_capacity(events.len());
     let mut cancelled = false;
     let mut lifted = None;
-    for event in events.drain(..) {
+    for mut event in events.drain(..) {
         // Only the finger that acts as the pointer is followed by a release.
-        if let (Some(pos), Event::PointerButton { pressed: false, .. }) = (lifted, &event) {
-            out.push(Event::PointerMoved(pos));
+        if let (Some(at), Event::PointerButton { pressed: false, pos, .. }) = (lifted, &mut event) {
+            out.push(Event::PointerMoved(at));
+            // egui-winit puts the place of the last move here, and egui would end a drag there.
+            *pos = at;
         }
         match &event {
             Event::PointerMoved(pos) | Event::PointerButton { pos, .. } => last = Some(*pos),
@@ -130,5 +132,7 @@ mod tests {
         frame(&ctx, 0.0, vec![]);
         frame(&ctx, 0.1, vec![touch(TouchPhase::Start, from), Event::PointerMoved(from), button(from, true)]);
         assert!(!frame(&ctx, 0.2, vec![touch(TouchPhase::End, to), button(from, false), Event::PointerGone]));
+        // A drag ends where the finger was lifted.
+        assert_eq!(ctx.input(|i| i.pointer.interact_pos()), Some(to));
     }
 }
