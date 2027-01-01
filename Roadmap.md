@@ -6,7 +6,6 @@ are not agreed on.
 ## Already in the app as placeholders
 
 - **Layers tab**: empty for now, see below.
-- **Info tab**: has Export, Import and Tips; what else goes there is not decided.
 
 ## New features
 

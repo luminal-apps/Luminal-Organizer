@@ -79,6 +79,15 @@ messages! {
     TipFingers: "Two fingers on the canvas: zoom and move it", "Два пальца на холсте: масштаб и перемещение";
     TipRestore: "Tap a task in History: restore it", "Нажать на задачу в Истории: восстановить";
     TipRange: "Tap a checkbox in History and hold another: check all between", "Нажать на галочку в Истории и удержать другую: отметить все между ними";
+    Licenses: "Licenses", "Лицензии";
+    // The author wants only the title of this section translated.
+    CreditLook: "Look and colors: PhotoCraft and craft-libs, MIT", "Look and colors: PhotoCraft and craft-libs, MIT";
+    CreditIcons: "Icons: Tabler Icons, MIT", "Icons: Tabler Icons, MIT";
+    CreditFonts: "Fonts: Inter and JetBrains Mono, OFL 1.1", "Fonts: Inter and JetBrains Mono, OFL 1.1";
+    CreditCode: "Code: egui and other Rust libraries, MIT, Apache 2.0 and others", "Code: egui and other Rust libraries, MIT, Apache 2.0 and others";
+    LicenseTexts: "Full license texts", "Full license texts";
+    GitHub: "GitHub", "GitHub";
+    NoBrowser: "Couldn't open a browser", "Не удалось открыть браузер";
     GroupAdjustments: "Group adjustments", "Коррекция группы";
     TaskAdjustments: "Task adjustments", "Коррекция задачи";
     DateTime: "Date and time", "Дата и время";

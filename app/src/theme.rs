@@ -20,6 +20,7 @@ pub struct Theme {
     pub focus: Color32,
     /// The unit after a number, and what stands in an empty field.
     pub faint: Color32,
+    pub link: Color32,
     /// The strip behind a dialog's title.
     pub title: Color32,
     /// The edge of a dialog.
@@ -94,6 +95,7 @@ pub fn theme(id: ThemeId) -> Theme {
             field_edge: g(0x4a),
             focus: Color32::from_rgb(0x35, 0x84, 0xf4),
             faint: g(0xbf),
+            link: Color32::from_rgb(0x8f, 0xc1, 0xff),
             title: g(0x3c),
             border: g(0x1e),
             button_edge: g(0xd5),
@@ -114,6 +116,7 @@ pub fn theme(id: ThemeId) -> Theme {
             field_edge: g(0x68),
             focus: Color32::from_rgb(0x7d, 0xb3, 0xfc),
             faint: g(0xc8),
+            link: Color32::from_rgb(0xbf, 0xd9, 0xff),
             title: g(0x5e),
             border: g(0x42),
             button_edge: g(0xdf),
@@ -134,6 +137,7 @@ pub fn theme(id: ThemeId) -> Theme {
             field_edge: g(0x8c),
             focus: Color32::from_rgb(0x13, 0x51, 0xa2),
             faint: g(0x3a),
+            link: Color32::from_rgb(0x00, 0x42, 0x96),
             title: g(0xbd),
             border: g(0xa0),
             button_edge: g(0x2e),
@@ -154,6 +158,7 @@ pub fn theme(id: ThemeId) -> Theme {
             field_edge: g(0xba),
             focus: Color32::from_rgb(0x1e, 0x76, 0xe3),
             faint: g(0x58),
+            link: Color32::from_rgb(0x10, 0x62, 0xc4),
             title: g(0xf6),
             border: g(0xd6),
             button_edge: g(0x40),

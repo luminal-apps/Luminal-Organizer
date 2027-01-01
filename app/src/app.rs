@@ -1,6 +1,7 @@
 //! The app's state, and everything that changes the tasks.
 use crate::canvas::Canvas;
 use crate::drag::{Drag, Place};
+use crate::panels::LicensePage;
 use crate::{icons::Icons, platform, theme, touch::DoubleTap};
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily, Rect, pos2};
 use organizer_core::{
@@ -91,6 +92,9 @@ pub struct App {
     pub canvas: Canvas,
     /// Whether the tips in Info are unfolded.
     pub tips_open: bool,
+    pub licenses_open: bool,
+    /// The full licence texts, while Info shows them.
+    pub license_page: Option<LicensePage>,
     /// One at a time: see `App::can_open`.
     pub dialog: Option<Dialog>,
     pub toast: Option<Toast>,
@@ -129,6 +133,8 @@ impl App {
             range_start: None,
             canvas: Canvas::default(),
             tips_open: false,
+            licenses_open: false,
+            license_page: None,
             dialog: None,
             toast: None,
             pending_toast,
@@ -456,6 +462,8 @@ impl App {
             // Nothing moves.
         } else if matches!(self.dialog, Some(Dialog::DeleteGroup(_) | Dialog::Import(_))) {
             self.dialog = None;
+        } else if self.tab == Tab::Info && self.license_page.take().is_some() {
+            // Back to the rest of Info.
         } else {
             platform::leave();
         }

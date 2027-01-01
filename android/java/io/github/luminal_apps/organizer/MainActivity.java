@@ -453,6 +453,17 @@ public final class MainActivity extends NativeActivity {
         (typing ? edit : content).requestFocus();
     }
 
+    /** Called from Rust. The browser loads the page, so the app needs no permission. */
+    boolean openPage(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            return true;
+        } catch (ActivityNotFoundException e) {
+            Log.e("organizer", "no browser", e);
+            return false;
+        }
+    }
+
     /** Called from Rust. The system's file picker gives access to the picked file only, so no permission is needed. */
     void pickExport() {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)

@@ -94,6 +94,9 @@ mod sys {
     }
     pub fn set_light_bars(_light: bool) {}
     pub fn leave() {}
+    pub fn open_page(url: &str) -> bool {
+        std::process::Command::new("xdg-open").arg(url).spawn().is_ok()
+    }
 
     /// The preview has no file picker: it always uses this file.
     fn export_file() -> std::path::PathBuf {
@@ -203,6 +206,18 @@ mod sys {
             env.call_method(activity, "leave", "()V", &[])?;
             Ok(())
         });
+    }
+
+    /// Opens a web page in the browser, which needs no permission. False when there is none.
+    pub fn open_page(url: &str) -> bool {
+        let mut opened = false;
+        with_activity(|env, activity| {
+            let url = env.new_string(url)?;
+            let args = [JValue::Object(&url)];
+            opened = env.call_method(activity, "openPage", "(Ljava/lang/String;)Z", &args)?.z()?;
+            Ok(())
+        });
+        opened
     }
 
     /// Lets the user choose where to export. The answer is `take_export_target`, if they do.

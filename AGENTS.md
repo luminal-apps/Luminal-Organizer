@@ -16,9 +16,10 @@ Luminal Organizer is a task organizer for Android phones with the look of an ima
 - **No permissions**, network included, without the author's agreement.
 - Every text goes in `core/src/i18n.rs`, in English and Russian. Colours come from `app/src/theme.rs`: check a dark and
   a light theme.
-- Copied icons, fonts and code need a line in `app/assets/ATTRIBUTION.md`, with their licence file. The look comes from
-  PhotoCraft and craft-libs (MIT OR Apache-2.0). They are references, not dependencies: `craft-ui` pulls in over 800
-  crates and patched forks of egui and winit.
+- Copied icons, fonts and code need a line in `app/assets/ATTRIBUTION.md`, with their licence file. After a change to
+  them or to the dependencies, run `scripts/licenses.py`: it makes `app/assets/LICENSES.txt`, shown in Info.
+- The look comes from PhotoCraft and craft-libs (MIT OR Apache-2.0). They are references, not dependencies: `craft-ui`
+  pulls in over 800 crates and patched forks of egui and winit.
 - Complex tasks can be done in a branch of their own, with several commits: one per step, each of which builds and
   passes the tests. Merging it into `main` is the author's decision.
 - Raise `version` in `Cargo.toml` for each APK handed out; Android's version code is made from it.
@@ -87,6 +88,7 @@ Update only if the user asks
 cargo fmt --check
 cargo clippy --all-targets        # no warnings
 cargo test
+scripts/licenses.py --check
 scripts/build-apk.sh              # needs ANDROID_HOME and ANDROID_NDK_HOME
 ```
 

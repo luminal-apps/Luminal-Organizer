@@ -32,6 +32,16 @@ const TIPS: [Msg; 8] = [
     Msg::TipRange,
 ];
 
+const GITHUB: &str = "https://github.com/luminal-apps/Luminal-Organizer";
+/// Made by `scripts/licenses.py`.
+const LICENSES: &str = include_str!("../assets/LICENSES.txt");
+
+/// The open licence texts: where each line of the file ends, at this width of the panel.
+pub struct LicensePage {
+    width: f32,
+    bottoms: Vec<f32>,
+}
+
 pub fn font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Proportional)
 }
@@ -627,6 +637,9 @@ impl App {
     }
 
     fn info(&mut self, ui: &mut Ui, r: Rect) {
+        if self.license_page.is_some() {
+            return self.license_texts(ui, r);
+        }
         ui.scope_builder(UiBuilder::new().max_rect(r.shrink2(vec2(14.0, 0.0))), |ui| {
             ui.set_clip_rect(r);
             ui.spacing_mut().item_spacing = Vec2::ZERO;
@@ -645,12 +658,50 @@ impl App {
                 if self.tips_open {
                     self.tips(ui);
                 }
+                if self.section(ui, Msg::Licenses, self.licenses_open) {
+                    self.licenses_open = !self.licenses_open;
+                }
+                if self.licenses_open {
+                    for credit in [Msg::CreditLook, Msg::CreditIcons, Msg::CreditFonts, Msg::CreditCode] {
+                        self.bullet(ui, credit, &[]);
+                    }
+                    if self.panel_button(ui, self.t(Msg::LicenseTexts)).clicked() {
+                        // The next frame finds its lines' places.
+                        self.license_page = Some(LicensePage { width: 0.0, bottoms: Vec::new() });
+                        ui.ctx().request_repaint();
+                    }
+                    ui.add_space(8.0);
+                }
                 let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::hover());
                 ui.painter().hline(row.x_range(), row.top(), Stroke::new(1.0, self.theme().line));
-                let version = format!("{} v{}", self.t(Msg::AppName), env!("CARGO_PKG_VERSION"));
-                label(ui, row.left_center(), &version, font(14.0), self.theme().muted, row.width(), 1);
+                let version = format!("{} v{} · ", self.t(Msg::AppName), env!("CARGO_PKG_VERSION"));
+                let g = text(ui, &version, font(14.0), self.theme().muted, row.width(), 1);
+                let end = row.left_center() + vec2(g.size().x, 0.0);
+                ui.painter().galley(row.left_center() - vec2(0.0, g.size().y / 2.0), g, self.theme().muted);
+                if self.link(ui, end, row, Msg::GitHub) && !platform::open_page(GITHUB) {
+                    self.say(&ui.ctx().clone(), Msg::NoBrowser, None);
+                }
             });
         });
+    }
+
+    /// A link placed by its left middle, underlined as in PhotoCraft's About box. True when tapped: the whole height of
+    /// the row counts, and a little beside the text.
+    fn link(&self, ui: &Ui, at: Pos2, row: Rect, msg: Msg) -> bool {
+        let th = self.theme();
+        let g = text(ui, self.t(msg), font(14.0), th.link, row.right() - at.x, 1);
+        let r = Rect::from_min_size(at - vec2(0.0, g.size().y / 2.0), g.size());
+        let re = ui.interact(
+            r.with_min_y(row.top()).with_max_y(row.bottom()).expand2(vec2(10.0, 0.0)),
+            Id::unique(("link", msg as u32)),
+            Sense::click(),
+        );
+        if re.is_pointer_button_down_on() {
+            ui.painter().rect_filled(r.expand2(vec2(3.0, 2.0)), 3.0, th.pressed);
+        }
+        ui.painter().galley(r.min, g, th.link);
+        ui.painter().hline(r.x_range(), r.bottom() + 1.0, Stroke::new(1.0, th.link));
+        re.clicked()
     }
 
     /// The title of a section that folds, like those of PhotoCraft's Properties panel (craft-libs' `Section`): a line
@@ -670,27 +721,89 @@ impl App {
 
     /// What the interface doesn't show by itself, as a list.
     fn tips(&mut self, ui: &mut Ui) {
+        for tip in TIPS {
+            let icons: &[Status] = if tip == Msg::TipButtons { &[Status::Backlog, Status::Ideas, Status::Active] } else { &[] };
+            self.bullet(ui, tip, icons);
+        }
+        ui.add_space(4.0);
+    }
+
+    /// One entry of a list, with the icons of statuses before its text.
+    fn bullet(&mut self, ui: &mut Ui, msg: Msg, icons: &[Status]) {
         const INDENT: f32 = 16.0;
         const ICON: f32 = 22.0;
         let color = self.theme().text;
         let width = ui.available_width();
-        for tip in TIPS {
-            let icons: &[Status] = if tip == Msg::TipButtons { &[Status::Backlog, Status::Ideas, Status::Active] } else { &[] };
-            let mut job = LayoutJob::simple(self.t(tip).to_owned(), font(15.0), color, width - INDENT);
-            // Room for the icons in the first line.
-            job.sections[0].leading_space = icons.len() as f32 * ICON;
-            let g = ui.painter().layout_job(job);
-            let (r, _) = ui.allocate_exact_size(vec2(width, g.size().y + 10.0), Sense::hover());
-            let at = r.min + vec2(INDENT, 0.0);
-            let middle = at.y + g.rows.first().map_or(0.0, |row| row.height() / 2.0);
-            ui.painter().circle_filled(pos2(r.left() + 5.0, middle), 2.0, color);
-            for (i, status) in icons.iter().enumerate() {
-                let center = pos2(at.x + 9.0 + i as f32 * ICON, middle);
-                self.icons.paint(ui.painter(), status_icon(*status), center, 18.0, color);
-            }
-            ui.painter().galley(at, g, color);
+        let mut job = LayoutJob::simple(self.t(msg).to_owned(), font(15.0), color, width - INDENT);
+        // Room for the icons in the first line.
+        job.sections[0].leading_space = icons.len() as f32 * ICON;
+        let g = ui.painter().layout_job(job);
+        let (r, _) = ui.allocate_exact_size(vec2(width, g.size().y + 10.0), Sense::hover());
+        let at = r.min + vec2(INDENT, 0.0);
+        let middle = at.y + g.rows.first().map_or(0.0, |row| row.height() / 2.0);
+        ui.painter().circle_filled(pos2(r.left() + 5.0, middle), 2.0, color);
+        for (i, status) in icons.iter().enumerate() {
+            let center = pos2(at.x + 9.0 + i as f32 * ICON, middle);
+            self.icons.paint(ui.painter(), status_icon(*status), center, 18.0, color);
         }
-        ui.add_space(4.0);
+        ui.painter().galley(at, g, color);
+    }
+
+    /// The full licence texts, in place of the rest of Info. Only what is on screen is laid out: it is a long text.
+    fn license_texts(&mut self, ui: &mut Ui, r: Rect) {
+        let th = self.theme();
+        let (bar, body) = split_top(r, ROW);
+        let back = ui.interact(bar, Id::unique("licenses-back"), Sense::click());
+        if back.is_pointer_button_down_on() {
+            ui.painter().rect_filled(bar, 0.0, th.pressed.gamma_multiply(0.5));
+        }
+        let tip = pos2(bar.left() + 16.0, bar.center().y);
+        let arrow = vec![tip + vec2(5.0, -6.0), tip + vec2(-1.0, 0.0), tip + vec2(5.0, 6.0)];
+        ui.painter().add(Shape::line(arrow, Stroke::new(2.0, th.text)));
+        let at = bar.left_center() + vec2(36.0, 0.0);
+        label(ui, at, self.t(Msg::LicenseTexts), FontId::new(16.0, semibold()), th.text, bar.width() - 50.0, 1);
+        ui.painter().hline(bar.x_range(), bar.bottom(), Stroke::new(1.0, th.line));
+        if back.clicked() {
+            self.license_page = None;
+            ui.ctx().request_repaint();
+            return;
+        }
+
+        let width = body.width() - 28.0;
+        // A line of the file is a paragraph, and one with "#" names what the text below it is for.
+        let paragraph = |ui: &Ui, line: &str| match line.strip_prefix("# ") {
+            Some(title) => text(ui, title, FontId::new(14.0, semibold()), th.text, width, usize::MAX),
+            None => text(ui, line, font(13.0), th.muted, width, usize::MAX),
+        };
+        if self.license_page.as_ref().is_none_or(|page| page.width != width) {
+            let mut bottom = 10.0;
+            let bottoms = LICENSES.lines().map(|line| {
+                bottom += match line {
+                    "" => 8.0,
+                    _ => paragraph(ui, line).size().y + 2.0,
+                };
+                bottom
+            });
+            self.license_page = Some(LicensePage { width, bottoms: bottoms.collect() });
+        }
+        let Some(page) = &self.license_page else { return };
+        ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
+            ui.set_clip_rect(body);
+            egui::ScrollArea::vertical().id_salt("licenses").auto_shrink(false).show_viewport(ui, |ui, view| {
+                let height = page.bottoms.last().copied().unwrap_or(0.0) + 14.0;
+                let (r, _) = ui.allocate_exact_size(vec2(body.width(), height), Sense::hover());
+                let first = page.bottoms.partition_point(|bottom| *bottom < view.top());
+                for (i, line) in LICENSES.lines().enumerate().skip(first) {
+                    let top = if i == 0 { 10.0 } else { page.bottoms[i - 1] };
+                    if top > view.bottom() {
+                        break;
+                    }
+                    if !line.is_empty() {
+                        ui.painter().galley(r.min + vec2(14.0, top), paragraph(ui, line), th.text);
+                    }
+                }
+            });
+        });
     }
 
     /// One of several choices in a panel, with PhotoCraft's radio button (craft-libs' `Radio` in its comfortable
