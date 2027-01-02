@@ -22,7 +22,7 @@ const STRIP: f32 = 50.0;
 const BAR: f32 = 50.0;
 /// The flyout buttons. The panels of one group share a tab bar, and a grip separates the groups.
 const GROUPS: [&[Tab]; 2] = [&[Tab::Actions, Tab::Layers, Tab::History], &[Tab::Info, Tab::Settings]];
-/// The tips in Info. `TipButtons` begins with the buttons that move a task.
+/// The tips in Info. `TipButtons` and `TipRestore` begin with the buttons they are about.
 const TIPS: [Msg; 10] = [
     Msg::TipTask,
     Msg::TipGroup,
@@ -587,7 +587,6 @@ impl App {
         re.clicked()
     }
 
-    /// The deleted tasks, the latest on top. A tap puts one back, and holding one checks a range.
     /// The date of a task at the right end of its row, on a plate that says how near it is. Returns where the space
     /// for the name ends.
     fn date_plate(&self, ui: &Ui, end: Pos2, when: DateTime) -> f32 {
@@ -599,6 +598,7 @@ impl App {
         end_text(ui, end, &s, plate.map_or(th.muted, theme::ink_on), plate)
     }
 
+    /// The deleted tasks, the latest on top. A tap anywhere on a row checks it, and holding one checks a range.
     fn history(&mut self, ui: &mut Ui, r: Rect) {
         if self.doc.history.is_empty() {
             self.empty(ui, r, Msg::HistoryEmpty);
@@ -606,7 +606,7 @@ impl App {
         }
         let th = self.theme();
         let count = self.doc.history.len();
-        let (mut restore, mut toggle, mut held) = (None, None, None);
+        let (mut toggle, mut held) = (None, None);
         ui.scope_builder(UiBuilder::new().max_rect(r), |ui| {
             ui.set_clip_rect(r);
             ui.spacing_mut().item_spacing = Vec2::ZERO;
@@ -616,14 +616,13 @@ impl App {
                     let (r, _) = ui.allocate_exact_size(vec2(r.width(), ROW), Sense::hover());
                     let row = ui.interact(r, Id::unique(("deleted", id)), Sense::click());
                     let check_area = Rect::from_min_size(r.min, vec2(44.0, r.height()));
-                    let check = ui.interact(check_area, Id::unique(("deleted-check", id)), Sense::click());
                     if row.is_pointer_button_down_on() {
                         ui.painter().rect_filled(r.shrink2(vec2(4.0, 0.0)), 0.0, th.pressed.gamma_multiply(0.5));
                     }
-                    if check.clicked() {
+                    if row.clicked() {
                         toggle = Some(id);
                     }
-                    if check.long_touched() || row.long_touched() {
+                    if row.long_touched() {
                         held = Some(id);
                     }
                     checkbox(ui, check_area.center(), self.checked.contains(&id), th.edge);
@@ -633,10 +632,6 @@ impl App {
                         end.x = self.date_plate(ui, end, when);
                     }
                     label(ui, pos2(x, end.y), &brief(&deleted.task.title), font(15.0), th.text, end.x - x, 2);
-                    // The second tap of a double tap lands on the row that moved up: leave that one alone.
-                    if row.clicked() && !row.double_clicked() {
-                        restore = Some(id);
-                    }
                 }
             });
         });
@@ -648,9 +643,6 @@ impl App {
             self.check_deleted_range(id);
             ui.ctx().request_repaint();
         }
-        if let Some(id) = restore {
-            self.restore_deleted(ui.ctx(), id);
-        }
     }
 
     fn history_bar(&mut self, ui: &mut Ui, r: Rect) {
@@ -658,6 +650,13 @@ impl App {
         let size = vec2(52.0, r.height() - 1.0);
         let trash = Rect::from_min_size(pos2(r.right() - 4.0 - size.x, r.top() + 1.0), size);
         let frame = trash.translate(vec2(-size.x, 0.0));
+        // Not beside the bin, so that a missed tap deletes nothing.
+        let restore = frame.translate(vec2(-size.x, 0.0));
+        if self.tool(ui, restore, Id::unique("history-restore"), Icon::Restore, !self.checked.is_empty()) {
+            let ctx = ui.ctx().clone();
+            self.restore_checked(&ctx);
+            ctx.request_repaint();
+        }
         if self.tool(ui, frame, Id::unique("history-all"), Icon::Frame, !self.doc.history.is_empty()) {
             self.check_all_deleted();
             ui.ctx().request_repaint();
@@ -778,14 +777,18 @@ impl App {
     /// What the interface doesn't show by itself, as a list.
     fn tips(&mut self, ui: &mut Ui) {
         for tip in TIPS {
-            let icons: &[Status] = if tip == Msg::TipButtons { &[Status::Backlog, Status::Ideas, Status::Active] } else { &[] };
+            let icons: &[Icon] = match tip {
+                Msg::TipButtons => &[Icon::Stop, Icon::Record, Icon::Play],
+                Msg::TipRestore => &[Icon::Restore],
+                _ => &[],
+            };
             self.bullet(ui, tip, icons);
         }
         ui.add_space(4.0);
     }
 
-    /// One entry of a list, with the icons of statuses before its text.
-    fn bullet(&mut self, ui: &mut Ui, msg: Msg, icons: &[Status]) {
+    /// One entry of a list, with the icons of buttons before its text.
+    fn bullet(&mut self, ui: &mut Ui, msg: Msg, icons: &[Icon]) {
         const INDENT: f32 = 16.0;
         const ICON: f32 = 22.0;
         let color = self.theme().text;
@@ -798,9 +801,9 @@ impl App {
         let at = r.min + vec2(INDENT, 0.0);
         let middle = at.y + g.rows.first().map_or(0.0, |row| row.height() / 2.0);
         ui.painter().circle_filled(pos2(r.left() + 5.0, middle), 2.0, color);
-        for (i, status) in icons.iter().enumerate() {
+        for (i, icon) in icons.iter().enumerate() {
             let center = pos2(at.x + 9.0 + i as f32 * ICON, middle);
-            self.icons.paint(ui.painter(), status_icon(*status), center, 18.0, color);
+            self.icons.paint(ui.painter(), *icon, center, 18.0, color);
         }
         ui.painter().galley(at, g, color);
     }

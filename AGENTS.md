@@ -60,9 +60,9 @@ what is in the app. Tips, folded at first, lists the double taps, holds and othe
 Licenses has the credits and the full licence texts of everything in the app.
 
 History lists the deleted tasks, also those of deleted groups, with the latest on top and their dates as in
-Actions. Tap one to put it back
-in its group and status, with Undo. The bin deletes the checked ones for good, without asking, and the frame
-checks or unchecks all. To check several in a row, tap the checkbox of the first and hold the last.
+Actions. Tap one, anywhere on its row, to check or uncheck it. The round arrow puts the checked ones back in their
+groups and statuses, with one Undo for all. The bin deletes them for good, without asking, but with an Undo while the
+message is shown. The frame checks or unchecks all. To check several in a row, tap the first and hold the last.
 
 ## Where things are
 

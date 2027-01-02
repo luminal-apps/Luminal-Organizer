@@ -6,7 +6,7 @@ use crate::panels::LicensePage;
 use crate::{icons::Icons, platform, theme, touch::DoubleTap};
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily, Rect, pos2};
 use organizer_core::{
-    DateTime, Document, Item, Lang, Moved, Msg, Removed, Restored, Scheduled, Status, ThemeId, TimeFormat,
+    DateTime, Document, Erased, Item, Lang, Moved, Msg, Removed, Restored, Scheduled, Status, ThemeId, TimeFormat,
     i18n::{added_and_deleted, task_count},
     store::{self, Store, Unusable},
     tidy_name,
@@ -51,7 +51,8 @@ pub enum Dialog {
 /// What the Undo of a message takes back.
 pub enum Undo {
     Delete(Removed),
-    Restore(Restored),
+    Restore(Vec<Restored>),
+    Erase(Erased),
     Move(Moved),
     Schedule(Scheduled),
 }
@@ -392,9 +393,13 @@ impl App {
                 }
             }
             Some(Undo::Restore(restored)) => {
-                if self.doc.undo_restore(restored) {
+                if self.doc.undo_restore_all(restored) {
                     self.save();
                 }
+            }
+            Some(Undo::Erase(erased)) => {
+                self.doc.undo_erase(erased);
+                self.save();
             }
             Some(Undo::Move(moved)) => {
                 if self.doc.undo_move(&moved) {
@@ -410,15 +415,18 @@ impl App {
         }
     }
 
-    /// Puts a task of the History panel back. It becomes the selected one, to be seen in Actions.
-    pub fn restore_deleted(&mut self, ctx: &egui::Context, task: u64) {
-        if let Some(restored) = self.doc.restore_deleted(task) {
-            self.checked.remove(&task);
-            self.selected = Some(Item::Task(task));
-            self.save();
-            // Also replaces the Undo of a deletion, which could put the same task back a second time.
-            self.say(ctx, Msg::Restored, Some(Undo::Restore(restored)));
-        }
+    /// Puts the checked tasks of the History panel back. The first becomes the selected one, to be seen in Actions.
+    pub fn restore_checked(&mut self, ctx: &egui::Context) {
+        let checked = std::mem::take(&mut self.checked);
+        let restored = self.doc.restore_all_deleted(|id| checked.contains(&id));
+        let Some(first) = restored.first() else {
+            self.say(ctx, Msg::CheckDeleted, None);
+            return;
+        };
+        self.selected = Some(Item::Task(first.task));
+        self.save();
+        // Also replaces the Undo of a deletion, which could put the same tasks back a second time.
+        self.say_count(ctx, Msg::Restored, restored.len(), Undo::Restore(restored));
     }
 
     /// Checks every row of the History panel, or none if all were checked.
@@ -461,17 +469,17 @@ impl App {
         self.checked.extend(self.doc.deleted_range(start, task));
     }
 
-    /// Deletes the checked tasks of the History panel for good, without asking.
+    /// Deletes the checked tasks of the History panel for good, without asking, but with Undo.
     pub fn erase_checked(&mut self, ctx: &egui::Context) {
         if self.checked.is_empty() {
             self.say(ctx, Msg::CheckDeleted, None);
             return;
         }
         let checked = std::mem::take(&mut self.checked);
-        self.doc.erase_deleted(|id| checked.contains(&id));
-        // An Undo still on screen would bring erased tasks back.
-        self.toast = None;
+        let erased = self.doc.erase_deleted(|id| checked.contains(&id));
         self.save();
+        // Also replaces an earlier Undo still on screen, which would bring erased tasks back.
+        self.say_count(ctx, Msg::Deleted, erased.count(), Undo::Erase(erased));
     }
 
     /// Closes what is open on top, or else leaves the app.

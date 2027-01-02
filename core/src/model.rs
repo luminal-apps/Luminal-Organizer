@@ -161,6 +161,17 @@ pub struct Deleted {
     pub status: Status,
 }
 
+/// Tasks taken out of the history for good, each with its place there, to undo that while the message is shown.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Erased(Vec<(usize, Deleted)>);
+
+impl Erased {
+    /// How many tasks were erased.
+    pub fn count(&self) -> usize {
+        self.0.len()
+    }
+}
+
 /// A task put back from the history, with what is needed to undo that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Restored {
@@ -554,6 +565,20 @@ impl Document {
         true
     }
 
+    /// Puts several tasks of the history back, the latest first: the order in which the history shows them, and
+    /// which those of a deleted group had there.
+    pub fn restore_all_deleted(&mut self, restore: impl Fn(u64) -> bool) -> Vec<Restored> {
+        let ids: Vec<u64> = self.history.iter().rev().map(|d| d.task.id).filter(|id| restore(*id)).collect();
+        ids.into_iter().filter_map(|id| self.restore_deleted(id)).collect()
+    }
+
+    /// Takes back `restore_all_deleted`. False when none of the tasks is there any more.
+    pub fn undo_restore_all(&mut self, restored: Vec<Restored>) -> bool {
+        // Backwards: each place in the history was noted after the tasks before it had left.
+        let undone = restored.into_iter().rev().filter(|r| self.undo_restore(*r)).count();
+        undone > 0
+    }
+
     /// The deleted tasks from one to another in the history, with both, whichever comes first.
     /// Only `to` if `from` is not in the history.
     pub fn deleted_range(&self, from: u64, to: u64) -> Vec<u64> {
@@ -563,9 +588,20 @@ impl Document {
         self.history[from.min(to)..=from.max(to)].iter().map(|d| d.task.id).collect()
     }
 
-    /// Removes tasks from the history for good.
-    pub fn erase_deleted(&mut self, erase: impl Fn(u64) -> bool) {
-        self.history.retain(|d| !erase(d.task.id));
+    /// Removes tasks from the history for good. Only what it returns can bring them back.
+    pub fn erase_deleted(&mut self, erase: impl Fn(u64) -> bool) -> Erased {
+        let all = std::mem::take(&mut self.history).into_iter().enumerate();
+        let (erased, kept): (Vec<_>, Vec<_>) = all.partition(|(_, d)| erase(d.task.id));
+        self.history = kept.into_iter().map(|(_, d)| d).collect();
+        Erased(erased)
+    }
+
+    /// Puts erased tasks back in their places in the history, right after `erase_deleted`.
+    pub fn undo_erase(&mut self, erased: Erased) {
+        // From the first place on, so that those before each one are there already.
+        for (index, deleted) in erased.0 {
+            self.history.insert(index.min(self.history.len()), deleted);
+        }
     }
 }
 
@@ -744,6 +780,24 @@ mod tests {
     }
 
     #[test]
+    fn several_tasks_return_from_the_history_in_order_and_undo_puts_them_back() {
+        let (mut d, g, t) = doc();
+        let second = d.add_task(g, Status::Backlog, "Second").unwrap();
+        let third = d.add_task(g, Status::Backlog, "Third").unwrap();
+        let other = d.add_task(g, Status::Active, "Other").unwrap();
+        d.remove(Item::Group(g));
+        let before = d.clone();
+        let restored = d.restore_all_deleted(|id| id != second);
+        assert_eq!(restored.iter().map(|r| r.task).collect::<Vec<_>>(), [other, t, third]);
+        assert_eq!(d.group(g).unwrap().backlog.tasks.iter().map(|x| x.id).collect::<Vec<_>>(), [t, third]);
+        assert_eq!(d.history.iter().map(|x| x.task.id).collect::<Vec<_>>(), [second]);
+        assert!(d.undo_restore_all(restored.clone()));
+        assert_eq!(d, before);
+        assert!(!d.undo_restore_all(restored));
+        assert!(d.restore_all_deleted(|_| false).is_empty());
+    }
+
+    #[test]
     fn a_range_of_the_history_has_both_ends_in_either_direction() {
         let mut d = Document::sample(Lang::En);
         let group = d.add_group("Trip");
@@ -768,6 +822,24 @@ mod tests {
         d.remove(Item::Task(second));
         d.erase_deleted(|id| id == t);
         assert_eq!(d.history.iter().map(|x| x.task.id).collect::<Vec<_>>(), [second]);
+    }
+
+    #[test]
+    fn undoing_an_erasure_puts_the_tasks_back_in_their_places_in_the_history() {
+        let mut d = Document::sample(Lang::En);
+        let group = d.add_group("Trip");
+        let t: Vec<u64> = (0..5).map(|_| d.add_task(group, Status::Active, "Task").unwrap()).collect();
+        for id in &t {
+            d.remove(Item::Task(*id));
+        }
+        let before = d.clone();
+        for erase in [vec![t[0], t[1], t[3]], vec![t[2], t[4]], t.clone(), vec![]] {
+            let erased = d.erase_deleted(|id| erase.contains(&id));
+            assert_eq!(erased.count(), erase.len());
+            assert_eq!(d.history.len(), t.len() - erase.len());
+            d.undo_erase(erased);
+            assert_eq!(d, before);
+        }
     }
 
     #[test]

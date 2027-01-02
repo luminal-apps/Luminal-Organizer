@@ -60,7 +60,7 @@ messages! {
     CanvasEmpty: "No active tasks in this group", "В этой группе нет активных задач";
     HistoryEmpty: "No deleted tasks", "Нет удалённых задач";
     Restored: "Restored", "Восстановлено";
-    CheckDeleted: "Check the tasks to delete first", "Сначала отметьте задачи для удаления";
+    CheckDeleted: "Check some tasks first", "Сначала отметьте задачи";
     AppData: "App data", "Данные приложения";
     Export: "Export to a file", "Экспорт в файл";
     Import: "Import from a file", "Импорт из файла";
@@ -82,8 +82,8 @@ messages! {
     TipDragCard: "Drag a card on the canvas: move it", "Перетащить карточку на холсте: изменить её положение";
     TipTapCard: "Tap a card on the canvas: resize it or change its color", "Нажать на карточку на холсте: изменить её размер или цвет";
     TipFingers: "Two fingers on the canvas: zoom and move it", "Два пальца на холсте: масштаб и перемещение";
-    TipRestore: "Tap a task in History: restore it", "Нажать на задачу в Истории: восстановить";
-    TipRange: "Tap a checkbox in History and hold another: check all between", "Нажать на галочку в Истории и удержать другую: отметить все между ними";
+    TipRestore: ": restore the checked tasks in History", ": восстановить отмеченные задачи в Истории";
+    TipRange: "Tap a task in History and hold another: check all between", "Нажать на задачу в Истории и удержать другую: отметить все между ними";
     Licenses: "Licenses", "Лицензии";
     // The author wants only the title of this section translated.
     CreditLook: "Look and colors: PhotoCraft and craft-libs, MIT", "Look and colors: PhotoCraft and craft-libs, MIT";
