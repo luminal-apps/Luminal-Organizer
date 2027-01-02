@@ -2,7 +2,7 @@
 
 Luminal Organizer is a task organizer for Android phones with the look of an image editor's panels, in Rust with egui.
 
-- `README.md`: what it does and how to build it.
+- `README.md`: a short introduction for people, and how to build it. What the app does in detail is below.
 - `Roadmap.md`: what is not made yet. Entries marked *suggested* are not agreed on; ask before building them.
 
 ## Rules
@@ -23,6 +23,37 @@ Luminal Organizer is a task organizer for Android phones with the look of an ima
 - Complex tasks can be done in a branch of their own, with several commits: one per step, each of which builds and
   passes the tests. Merging it into `main` is the author's decision.
 - Raise `version` in `Cargo.toml` for each APK handed out; Android's version code is made from it.
+
+## What the app does
+
+Keep this up to date when a feature changes.
+
+Tasks live in groups (Work, Life, Hobby and your own), each with three statuses. The buttons at the bottom work on the selected row:
+
+| Button | Does |
+|---|---|
+| Stop, record, play | Move the task, or all tasks of the selected status, to Backlog, Ideas or Active |
+| Folder | New group |
+| Plus | New task in the selected status, or in Ideas if a group is selected |
+| Bin | Delete a task, a group, or all tasks of a status, with Undo. After a task, the nearest one in its group is selected, first of the same status |
+| Half-filled circle | Adjustments: rename the selected group or task, and set a task's date and time |
+
+Tap an arrow or double-tap a group to fold it, and double-tap a task for its adjustments.
+Hold a task or a group and drag it to move it; a blue line shows where it will land. Tasks can go to any status
+and group, and dropped on a folded group they go to its Ideas.
+A task can have a date and time, chosen with Android's own pickers and shown at the right of its row.
+The Navigator is a canvas with the active tasks of the selected group, each in a colour of its own. Drag a task to
+move it. Tap the selected task for handles: the corners resize it, and the round one at the left changes its colour.
+Another tap hides them. Zoom up to 300 % and move around with two fingers, or use the
+slider. The further you zoom in, the stronger the red border.
+Settings has four interface brightnesses, two languages, English and Russian, and 24-hour or 12-hour time.
+Info has Export and Import: all tasks and settings as one JSON file, for a backup or another phone. Import replaces
+what is in the app. Tips, folded at first, lists the double taps, holds and other gestures.
+Licenses has the credits and the full licence texts of everything in the app.
+
+History lists the deleted tasks, also those of deleted groups, with the latest on top. Tap one to put it back
+in its group and status, with Undo. The bin deletes the checked ones for good, without asking, and the frame
+checks or unchecks all. To check several in a row, tap the checkbox of the first and hold the last.
 
 ## Where things are
 
