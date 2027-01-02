@@ -149,7 +149,7 @@ pub struct Canvas {
     /// The group on the canvas.
     group: Option<u64>,
     grab: Option<Grab>,
-    /// The selected task, if its handles are shown: only after a tap on its card when it was already selected.
+    /// The selected task, if its handles are shown: after a touch on its card that did not move it.
     pub handles: Option<u64>,
 }
 
@@ -290,7 +290,10 @@ impl App {
                 }
                 _ => view.pan(frame, delta),
             }
-        } else if let (true, None, Some(at)) = (re.clicked(), self.canvas.grab, re.interact_pointer_pos()) {
+        } else if let (true, None, Some(at)) =
+            // egui doesn't count a finger held in place as a click, nor lets it drag afterwards.
+            (re.clicked() || re.long_touched(), self.canvas.grab, re.interact_pointer_pos().or(origin))
+        {
             self.tap_card(ui, frame, at);
         }
         if !re.is_pointer_button_down_on()
@@ -345,8 +348,8 @@ impl App {
             Popup::open_id(ui.ctx(), palette_id());
         } else if let Some(card) = self.card_at(frame, at) {
             let task = Some(Item::Task(card.task));
-            // The first tap only selects. Further ones show and hide the handles.
-            let show = self.selected == task && self.canvas.handles != Some(card.task);
+            // The first tap shows the handles, another one hides them.
+            let show = self.canvas.handles != Some(card.task);
             self.selected = task;
             self.canvas.handles = show.then_some(card.task);
         } else if let Some(group) = self.canvas.group {

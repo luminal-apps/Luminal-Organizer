@@ -78,7 +78,7 @@ messages! {
     TipHold: "Hold a task or group and drag: reorder", "Удержать задачу или группу и перетащить: изменить порядок";
     TipButtons: ": move the selected task to Backlog, Ideas or Active", ": переместить выбранную задачу в Бэклог, Идеи или Активные";
     TipDragCard: "Drag a card on the canvas: move it", "Перетащить карточку на холсте: изменить её положение";
-    TipTapCard: "Tap the selected card on the canvas: resize it or change its color", "Нажать на выбранную карточку на холсте: изменить её размер или цвет";
+    TipTapCard: "Tap a card on the canvas: resize it or change its color", "Нажать на карточку на холсте: изменить её размер или цвет";
     TipFingers: "Two fingers on the canvas: zoom and move it", "Два пальца на холсте: масштаб и перемещение";
     TipRestore: "Tap a task in History: restore it", "Нажать на задачу в Истории: восстановить";
     TipRange: "Tap a checkbox in History and hold another: check all between", "Нажать на галочку в Истории и удержать другую: отметить все между ними";
