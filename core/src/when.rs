@@ -1,4 +1,5 @@
 //! The date and time of a task: what the clock on the wall shows, without a time zone.
+use crate::Label;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::str::FromStr;
@@ -12,6 +13,20 @@ pub struct DateTime {
     pub(crate) day: u8,
     pub(crate) hour: u8,
     pub(crate) minute: u8,
+}
+
+impl DateTime {
+    /// The colour that marks a date in the past: red from 12 hours on, orange before. Takes what the clock shows now,
+    /// and what it showed 12 hours ago.
+    pub fn overdue(self, now: DateTime, half_day_ago: DateTime) -> Option<Label> {
+        if self <= half_day_ago {
+            Some(Label::Red)
+        } else if self <= now {
+            Some(Label::Orange)
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +92,22 @@ impl From<DateTime> for String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dates_in_the_past_get_a_colour() {
+        let at = |s: &str| s.parse::<DateTime>().unwrap();
+        let (now, ago) = (at("2027-01-01T09:30"), at("2026-12-31T21:30"));
+        for (when, color) in [
+            ("2027-01-01T09:31", None),
+            ("2027-01-01T09:30", Some(Label::Orange)),
+            ("2026-12-31T21:31", Some(Label::Orange)),
+            ("2026-12-31T21:30", Some(Label::Red)),
+            ("2025-06-01T23:00", Some(Label::Red)),
+            ("2028-01-01T00:00", None),
+        ] {
+            assert_eq!(at(when).overdue(now, ago), color, "{when}");
+        }
+    }
 
     #[test]
     fn only_dates_that_exist_are_read() {

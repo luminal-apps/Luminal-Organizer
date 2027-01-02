@@ -44,6 +44,7 @@ and group, and dropped on a folded group they go to its Ideas.
 Names can have several lines: their field starts with one and grows, and Enter starts a new one. The row of a task shows
 the first two that aren't empty, that of a group only the first, and a card on the canvas as many as fit.
 A task can have a date and time, chosen with Android's own pickers and shown at the right of its row.
+Once it has passed, it gets a coloured plate there, whatever the status: orange, and red from 12 hours on.
 The Navigator is a canvas with the active tasks of the selected group, each in a colour of its own. Drag a task to
 move it; one that was not selected shows no handles then. Tap it for handles: the corners resize it, and the round
 one at the left changes its colour. Another tap hides them. Zoom up to 300 % and move around with two fingers, or use
@@ -64,8 +65,9 @@ checks or unchecks all. To check several in a row, tap the checkbox of the first
 | `core/` | Tasks, storage, translations. No UI; the tests for logic go here |
 | `app/src/app.rs` | State, and everything that changes tasks |
 | `app/src/panels.rs` | Drawing: each panel paints itself into a rectangle |
-| `core/src/card.rs` | Colours and places of active tasks on the canvas |
+| `core/src/card.rs` | The label colours (`Label`), and the cards of active tasks on the canvas |
 | `app/src/canvas.rs` | The canvas in the Navigator: zoom, gestures, cards |
+| `app/src/clock.rs` | The local time, and which dates have passed |
 | `app/src/drag.rs` | Where a dragged task or group lands |
 | `app/src/platform.rs` | Calls between Rust and Java |
 | `app/src/touch.rs` | Repairs touch events, see below |

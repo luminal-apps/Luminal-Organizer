@@ -16,6 +16,8 @@ path = "src/main.rs"
 
 [dependencies]
 organizer-core = { path = "../core" }
+# The local time. The standard library only knows UTC.
+libc = "0.2"
 log = "0.4"
 # SVG icons are rasterised at the screen's exact pixel size.
 resvg = { version = "0.47", default-features = false }

@@ -61,7 +61,7 @@ pub fn label(label: Label) -> (Color32, Color32) {
     }
 }
 
-/// A label colour in the tree: the dark variant in the dark themes.
+/// A label colour in a row of a panel: the dark variant in the dark themes.
 pub fn row_label(color: Label, th: &Theme) -> Color32 {
     match (th.light, color) {
         (true, _) => label(color).0,

@@ -1,5 +1,6 @@
 //! Drawing. Each panel gets a rectangle and paints itself in it, sized for fingers.
 use crate::app::{App, Ask, Dialog, Tab, TaskBox, TextBox, medium, semibold};
+use crate::clock;
 use crate::drag::{self, Drag, Mark};
 use crate::icons::Icon;
 use crate::platform;
@@ -409,6 +410,7 @@ impl App {
         let row = ui.interact(r, Id::unique(("row", item)), Sense::click());
 
         // What the row says, copied out so that the taps below can change the document.
+        let mut overdue = None;
         let (name, side, open, indent, color_label) = match item {
             Item::Group(id) => {
                 let Some(g) = self.doc.group(id) else { return false };
@@ -421,6 +423,11 @@ impl App {
             }
             Item::Task(id) => {
                 let Some(t) = self.doc.task(id) else { return false };
+                if let Some(when) = t.when {
+                    overdue = clock::overdue(when);
+                    // The colour changes as time passes.
+                    ui.ctx().request_repaint_after(clock::until_next_minute());
+                }
                 let when = t.when.map(|w| date_time(lang, self.doc.settings.time_format, w, false));
                 (brief(&t.title), when, None, 22.0, self.doc.label(id))
             }
@@ -438,9 +445,17 @@ impl App {
         let mut x = left;
         let mut right = r.right() - 12.0;
         if let Some(side) = side {
-            let g = text(ui, &side, font(13.0), th.muted, 120.0, 1);
+            let plate = overdue.map(|label| theme::row_label(label, &th));
+            let ink = plate.map_or(th.muted, theme::ink_on);
+            let g = text(ui, &side, font(13.0), ink, 120.0, 1);
             right -= g.size().x;
-            ui.painter().galley(pos2(right, mid - g.size().y / 2.0), g, th.muted);
+            let place = Rect::from_min_size(pos2(right, mid - g.size().y / 2.0), g.size());
+            if let Some(fill) = plate {
+                // Around the text, which stays in line with that of the other rows.
+                ui.painter().rect_filled(place.expand2(vec2(5.0, 3.0)), 2.0, fill);
+                right -= 5.0;
+            }
+            ui.painter().galley(place.min, g, ink);
             right -= 8.0;
         }
         // Only groups fold.
