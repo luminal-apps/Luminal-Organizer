@@ -107,6 +107,13 @@ pub struct Scheduled {
     replaced: Vec<Removed>,
 }
 
+impl Scheduled {
+    /// How many tasks of an earlier schedule were deleted.
+    pub fn deleted(&self) -> usize {
+        self.replaced.len()
+    }
+}
+
 impl Document {
     /// The tasks of a group that a new schedule replaces: all with the name of one of its tasks, in any language,
     /// whatever their status and date.
@@ -216,6 +223,7 @@ mod tests {
         today.dinner.after = Span::new(0, 30);
         assert_eq!(d.scheduled(group).len(), 4);
         let scheduled = d.add_schedule(today.clone(), at("2027-01-02T08:00"), Lang::En).unwrap();
+        assert_eq!((scheduled.added.len(), scheduled.deleted()), (4, 4));
         assert_eq!(names(&d, group, Status::Active), [""; 0]);
         assert_eq!(names(&d, group, Status::Ideas), ["Lunch with Kim", "Cook dinner", "Prepare lunch", "Lunch", "Dinner"]);
         assert_eq!(names(&d, other, Status::Ideas), ["Lunch"]);

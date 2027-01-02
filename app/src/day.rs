@@ -1,5 +1,5 @@
 //! The window "Day schedule": a form for the meals of a day, counted from the time of waking up.
-use crate::app::{App, Dialog, Undo};
+use crate::app::{App, Dialog};
 use crate::panels::{Frame, field_caption, font, label, paragraph, text};
 use crate::theme::Theme;
 use crate::widgets::{FIELD, check_row, clear_button, dropdown, field_box, small_button};
@@ -244,7 +244,7 @@ impl App {
         if let Some(scheduled) = self.doc.add_schedule(form, day.wake_up, self.lang()) {
             self.selected = Some(Item::List(day.group, Status::Ideas));
             self.save();
-            self.say_count(ctx, Msg::Added, scheduled.added.len(), Undo::Schedule(scheduled));
+            self.say_scheduled(ctx, scheduled);
         }
     }
 

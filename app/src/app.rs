@@ -7,7 +7,7 @@ use crate::{icons::Icons, platform, theme, touch::DoubleTap};
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily, Rect, pos2};
 use organizer_core::{
     DateTime, Document, Item, Lang, Moved, Msg, Removed, Restored, Scheduled, Status, ThemeId, TimeFormat,
-    i18n::task_count,
+    i18n::{added_and_deleted, task_count},
     store::{self, Store, Unusable},
     tidy_name,
 };
@@ -229,8 +229,14 @@ impl App {
     }
 
     /// Says what happened to a number of tasks, with Undo.
-    pub fn say_count(&mut self, ctx: &egui::Context, msg: Msg, n: usize, undo: Undo) {
+    fn say_count(&mut self, ctx: &egui::Context, msg: Msg, n: usize, undo: Undo) {
         self.say_text(ctx, format!("{}: {}", self.t(msg), task_count(self.lang(), n)), Some(undo));
+    }
+
+    /// Says how many tasks a schedule added and deleted.
+    pub fn say_scheduled(&mut self, ctx: &egui::Context, scheduled: Scheduled) {
+        let text = added_and_deleted(self.lang(), scheduled.added.len(), scheduled.deleted());
+        self.say_text(ctx, text, Some(Undo::Schedule(scheduled)));
     }
 
     fn say_text(&mut self, ctx: &egui::Context, text: String, undo: Option<Undo>) {

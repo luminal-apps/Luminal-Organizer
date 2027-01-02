@@ -127,7 +127,6 @@ messages! {
     BeforeLunch: "before lunch", "до обеда";
     AfterLunch: "after lunch", "после обеда";
     BeforeDinner: "before dinner", "до ужина";
-    Added: "Added", "Добавлено";
     ReplaceTasks: "Replace tasks", "Замена задач";
     ReplaceTasksQuestion: "This group already has these tasks. Delete them and add the new ones?", "В этой группе уже есть эти задачи. Удалить их и добавить новые?";
     ResetForm: "Reset day schedule form", "Сбросить форму расписания дня";
@@ -166,6 +165,18 @@ pub fn task_count(lang: Lang, n: usize) -> String {
         },
     };
     format!("{n} {word}")
+}
+
+/// "Added 4 tasks, deleted 1 task", without the second part if none were.
+pub fn added_and_deleted(lang: Lang, added: usize, deleted: usize) -> String {
+    // In Russian the verb agrees with the number: "удалена 1 задача", "удалено 4 задачи".
+    let one = |n: usize| n % 10 == 1 && n % 100 != 11;
+    let (add, delete) = match lang {
+        Lang::En => ("Added", "deleted"),
+        Lang::Ru => (if one(added) { "Добавлена" } else { "Добавлено" }, if one(deleted) { "удалена" } else { "удалено" }),
+    };
+    let text = format!("{add} {}", task_count(lang, added));
+    if deleted == 0 { text } else { format!("{text}, {delete} {}", task_count(lang, deleted)) }
 }
 
 /// "7 Jan 14:00", or with the year "7 Jan 2027, 2:00 PM".
@@ -216,6 +227,14 @@ mod tests {
         assert_eq!(show("2027-12-01T00:30", Lang::En, h12, false), "1 Dec 12:30 AM");
         assert_eq!(show("2027-12-01T12:00", Lang::En, h12, false), "1 Dec 12:00 PM");
         assert_eq!(show("2027-12-01T23:59", Lang::Ru, h12, false), "1 дек 11:59 PM");
+    }
+
+    #[test]
+    fn deleted_tasks_are_mentioned_if_there_are_any() {
+        assert_eq!(added_and_deleted(Lang::En, 4, 0), "Added 4 tasks");
+        assert_eq!(added_and_deleted(Lang::En, 4, 1), "Added 4 tasks, deleted 1 task");
+        assert_eq!(added_and_deleted(Lang::Ru, 4, 1), "Добавлено 4 задачи, удалена 1 задача");
+        assert_eq!(added_and_deleted(Lang::Ru, 4, 11), "Добавлено 4 задачи, удалено 11 задач");
     }
 
     #[test]
