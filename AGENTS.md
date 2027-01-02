@@ -45,6 +45,10 @@ Names can have several lines: their field starts with one and grows, and Enter s
 the first two that aren't empty, that of a group only the first, and a card on the canvas as many as fit.
 A task can have a date and time, chosen with Android's own pickers and shown at the right of its row.
 Once it has passed, it gets a coloured plate there, whatever the status: orange, and red from 12 hours on.
+"Day schedule" in the "…" menu of Actions adds four tasks with times to the ideas of a group: lunch, dinner, and the
+cooking of each, or only preparing if the food is there already. All are counted from the wake-up time, which is now at
+first. Tasks of the group with the same names are replaced after a question, whatever their status and date, with one Undo
+for all. OK keeps the form, without the wake-up time, for the next time; Settings can reset it.
 The Navigator is a canvas with the active tasks of the selected group, each in a colour of its own. Drag a task to
 move it; one that was not selected shows no handles then. Tap it for handles: the corners resize it, and the round
 one at the left changes its colour. Another tap hides them. Zoom up to 300 % and move around with two fingers, or use
@@ -63,11 +67,14 @@ checks or unchecks all. To check several in a row, tap the checkbox of the first
 | Path | What |
 |---|---|
 | `core/` | Tasks, storage, translations. No UI; the tests for logic go here |
+| `core/src/schedule.rs` | The day schedule: its form, times, and replacing the last one |
 | `app/src/app.rs` | State, and everything that changes tasks |
 | `app/src/panels.rs` | Drawing: each panel paints itself into a rectangle |
 | `core/src/card.rs` | The label colours (`Label`), and the cards of active tasks on the canvas |
 | `app/src/canvas.rs` | The canvas in the Navigator: zoom, gestures, cards |
 | `app/src/clock.rs` | The local time, and which dates have passed |
+| `app/src/day.rs` | The window "Day schedule", with its number pad |
+| `app/src/widgets.rs` | Controls for any dialog or panel: dropdown, checkbox with text, small button |
 | `app/src/drag.rs` | Where a dragged task or group lands |
 | `app/src/platform.rs` | Calls between Rust and Java |
 | `app/src/touch.rs` | Repairs touch events, see below |
@@ -80,6 +87,10 @@ checks or unchecks all. To check several in a row, tap the checkbox of the first
   "Task adjustments" is a window of its own (`MainActivity.adjustTask`, `App::task_dialog`). The Java boxes and
   `App::dialog_frame` in `panels.rs` draw the same design: change both. The colours are sent in the same order
   in `platform.rs` (`open_box`) and `MainActivity.Colors`.
+- **Ids in egui:** `Id::unique(("name", 0u8))` and `Id::unique(("name", 0usize))` are the same id, and the later control
+  then takes the taps of both. `dialog_frame` uses `(id, 0)` and `(id, 1)` for its buttons.
+- **The names of scheduled tasks** (`NAMES` in `schedule.rs`) are how an earlier schedule is found. If a translation
+  changes, tasks with the old name are no longer replaced.
 - **One dialog at a time:** `App::dialog` (`enum Dialog`) holds the open one. Java must answer every request to open
   one, also when it refuses: until then no other dialog opens.
 - **Canvas:** `canvas::Content` says what it shows; only tabs with a canvas of their own change it. Areas are parts of

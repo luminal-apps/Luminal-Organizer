@@ -9,10 +9,6 @@ are not agreed on.
 
 ## New features
 
-- **Day schedule from the wake-up time**: a function that adds a set of scheduled tasks counted from when you woke up.
-  For example breakfast immediately, cooking after 5 hours, lunch after cooking.
-  - Open question: where to put it. An "fx" button would fit the style, but is too much for a single entry.
-    *Suggested:* the "…" menu of the Actions panel until there are more functions, then an "fx" button.
 - **Layers**: a tab for any type of data. Pixel layers to store images. Text layers to store notes. Groups.
   - The Navigator's canvas plays a completely different role there: it shows the content of the selected layer, such as
     a note, instead of the active tasks.
