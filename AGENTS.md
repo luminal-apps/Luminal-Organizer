@@ -22,6 +22,8 @@ Luminal Organizer is a task organizer for Android phones with the look of an ima
   pulls in over 800 crates and patched forks of egui and winit.
 - Complex tasks can be done in a branch of their own, with several commits: one per step, each of which builds and
   passes the tests. Merging it into `main` is the author's decision.
+- The author stages changes to browse them without modifying them by accident. Staged doesn't mean ready to commit, or
+  that only those belong in the commit. Stage your own changes when a piece of work is done; commit only when asked.
 - Raise `version` in `Cargo.toml` for each APK handed out; Android's version code is made from it.
 
 ## What the app does
