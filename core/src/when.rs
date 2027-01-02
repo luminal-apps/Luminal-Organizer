@@ -15,7 +15,54 @@ pub struct DateTime {
     pub(crate) minute: u8,
 }
 
+/// Days of the 400 years after which the calendar repeats.
+const ERA: i64 = 146_097;
+const DAY: i64 = 24 * 60;
+/// The minutes from the start of the year 0 to the end of the year 9999.
+const MINUTES: i64 = 25 * ERA * DAY;
+
 impl DateTime {
+    /// Minutes since the start of the year 0. The calendar part is Howard Hinnant's `days_from_civil`, whose years
+    /// begin in March, so that the leap day comes last.
+    fn to_minutes(self) -> i64 {
+        let (month, day) = (i64::from(self.month), i64::from(self.day));
+        let year = i64::from(self.year) - i64::from(month <= 2);
+        let era = year.div_euclid(400);
+        let in_era = year.rem_euclid(400);
+        let in_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+        // The year 0 begins 60 days before its 1 March.
+        let days = era * ERA + in_era * 365 + in_era / 4 - in_era / 100 + in_year + 60;
+        days * DAY + i64::from(self.hour) * 60 + i64::from(self.minute)
+    }
+
+    /// The opposite of `to_minutes` (`civil_from_days`).
+    fn from_minutes(minutes: i64) -> DateTime {
+        let (days, rest) = (minutes.div_euclid(DAY) - 60, minutes.rem_euclid(DAY));
+        let (era, in_era) = (days.div_euclid(ERA), days.rem_euclid(ERA));
+        let year = (in_era - in_era / 1460 + in_era / 36_524 - in_era / (ERA - 1)) / 365;
+        let in_year = in_era - (365 * year + year / 4 - year / 100);
+        let month = (5 * in_year + 2) / 153;
+        let day = in_year - (153 * month + 2) / 5 + 1;
+        let month = (month + 2) % 12 + 1;
+        DateTime {
+            year: (era * 400 + year + i64::from(month <= 2)) as u16,
+            month: month as u8,
+            day: day as u8,
+            hour: (rest / 60) as u8,
+            minute: (rest % 60) as u8,
+        }
+    }
+
+    /// So many minutes later, or earlier if negative. It stops at the years 0 and 9999.
+    pub fn plus_minutes(self, minutes: i64) -> DateTime {
+        DateTime::from_minutes(self.to_minutes().saturating_add(minutes).clamp(0, MINUTES - 1))
+    }
+
+    /// Whether both are on the same day.
+    pub fn same_day(self, other: DateTime) -> bool {
+        (self.year, self.month, self.day) == (other.year, other.month, other.day)
+    }
+
     /// The colour that marks a date in the past: red from 12 hours on, orange before. Takes what the clock shows now,
     /// and what it showed 12 hours ago.
     pub fn overdue(self, now: DateTime, half_day_ago: DateTime) -> Option<Label> {
@@ -107,6 +154,29 @@ mod tests {
         ] {
             assert_eq!(at(when).overdue(now, ago), color, "{when}");
         }
+    }
+
+    #[test]
+    fn minutes_are_added_across_days_and_years() {
+        for (from, minutes, to) in [
+            ("2026-12-31T23:30", 30, "2027-01-01T00:00"),
+            ("2027-01-01T00:10", -30, "2026-12-31T23:40"),
+            ("2028-02-28T20:00", 420, "2028-02-29T03:00"),
+            ("2027-02-28T20:00", 420, "2027-03-01T03:00"),
+            ("2100-03-01T00:00", -1, "2100-02-28T23:59"),
+            ("0000-01-01T00:05", -30, "0000-01-01T00:00"),
+            ("9999-12-31T23:55", 30, "9999-12-31T23:59"),
+        ] {
+            assert_eq!(from.parse::<DateTime>().unwrap().plus_minutes(minutes).to_string(), to, "{from} {minutes}");
+        }
+        // Every day of the calendar once: each is real, and the next one is later.
+        let mut last = DateTime::from_minutes(0);
+        for day in 1..25 * ERA {
+            let next = DateTime::from_minutes(day * DAY);
+            assert!(next > last && next.to_minutes() == day * DAY, "{next}");
+            last = next;
+        }
+        assert_eq!(last.to_string(), "9999-12-31T00:00");
     }
 
     #[test]

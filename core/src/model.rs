@@ -1,6 +1,6 @@
-use crate::DateTime;
 use crate::card::{self, Area, Card, Label};
 use crate::i18n::{Lang, Msg};
+use crate::{DateTime, DaySchedule};
 use serde::{Deserialize, Serialize};
 
 pub const VERSION: u32 = 1;
@@ -104,6 +104,7 @@ pub struct Settings {
     /// `None` follows the phone's language.
     pub language: Option<Lang>,
     pub time_format: TimeFormat,
+    pub day_schedule: DaySchedule,
 }
 
 /// A row of the task tree.

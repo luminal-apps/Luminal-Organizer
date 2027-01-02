@@ -108,6 +108,31 @@ messages! {
     Hours12: "12-hour", "12-часовой";
     NewTask: "New task", "Новая задача";
     NewGroup: "New group", "Новая группа";
+    DaySchedule: "Day schedule", "Расписание дня";
+    Group: "Group", "Группа";
+    WakeUpTime: "Wake-up time", "Время подъёма";
+    Minus30: "−30 min", "−30 мин";
+    Minus10: "−10 min", "−10 мин";
+    Lunch: "Lunch", "Обед";
+    PrepareLunch: "Prepare lunch", "Разогреть обед";
+    CookLunch: "Cook lunch", "Приготовить обед";
+    Dinner: "Dinner", "Ужин";
+    PrepareDinner: "Prepare dinner", "Разогреть ужин";
+    CookDinner: "Cook dinner", "Приготовить ужин";
+    LunchCooked: "Lunch is already cooked", "Обед уже приготовлен";
+    DinnerCooked: "Dinner is already cooked", "Ужин уже приготовлен";
+    AfterWakingUp: "after waking up", "после подъёма";
+    BeforeLunch: "before lunch", "до обеда";
+    AfterLunch: "after lunch", "после обеда";
+    BeforeDinner: "before dinner", "до ужина";
+    Added: "Added", "Добавлено";
+    ReplaceTasks: "Replace tasks", "Замена задач";
+    ReplaceTasksQuestion: "This group already has these tasks. Delete them and add the new ones?", "В этой группе уже есть эти задачи. Удалить их и добавить новые?";
+    ResetForm: "Reset to defaults", "Вернуть исходные значения";
+    Reset: "Reset", "Сбросить";
+    ResetQuestion: "Reset the intervals, checkboxes and group of the day schedule? Tasks are not changed.", "Сбросить интервалы, галочки и группу в расписании дня? Задачи не изменятся.";
+    ResetDone: "Day schedule reset", "Расписание дня сброшено";
+    TipDay: "Actions, \"…\" menu, Day schedule: add meals and cooking, counted from your wake-up time", "Операции, меню «…», Расписание дня: добавить еду и готовку, считая от времени подъёма";
     ExpandAll: "Expand all", "Развернуть все";
     CollapseAll: "Collapse all", "Свернуть все";
     Ok: "OK", "ОК";
@@ -147,17 +172,22 @@ pub fn date_time(lang: Lang, format: TimeFormat, when: DateTime, with_year: bool
         Lang::En => ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
         Lang::Ru => ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"],
     };
-    let DateTime { year, month, day, hour, minute } = when;
+    let DateTime { year, month, day, .. } = when;
     let month = months[usize::from(month) - 1];
     let year = if with_year { format!(" {year},") } else { String::new() };
-    let time = match format {
+    format!("{day} {month}{year} {}", time(format, when))
+}
+
+/// "14:00" or "2:00 PM".
+pub fn time(format: TimeFormat, when: DateTime) -> String {
+    let DateTime { hour, minute, .. } = when;
+    match format {
         TimeFormat::H24 => format!("{hour:02}:{minute:02}"),
         TimeFormat::H12 => {
             let half = if hour < 12 { "AM" } else { "PM" };
             format!("{}:{minute:02} {half}", (hour + 11) % 12 + 1)
         }
-    };
-    format!("{day} {month}{year} {time}")
+    }
 }
 
 #[cfg(test)]
