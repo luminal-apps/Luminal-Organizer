@@ -108,18 +108,19 @@ pub struct Scheduled {
 }
 
 impl Document {
-    /// The tasks of a group that a new schedule replaces: all with the name of one of its tasks, whatever their
-    /// status and date.
-    pub fn scheduled(&self, group: u64, lang: Lang) -> Vec<&Task> {
+    /// The tasks of a group that a new schedule replaces: all with the name of one of its tasks, in any language,
+    /// whatever their status and date.
+    pub fn scheduled(&self, group: u64) -> Vec<&Task> {
         let tasks = self.group(group).into_iter().flat_map(|g| Status::ALL.into_iter().flat_map(|s| &g.list(s).tasks));
-        tasks.filter(|t| NAMES.iter().any(|n| n.text(lang) == t.title.trim())).collect()
+        let is_name = |title: &str| NAMES.iter().any(|n| Lang::ALL.iter().any(|lang| n.text(*lang) == title));
+        tasks.filter(|t| is_name(t.title.trim())).collect()
     }
 
     /// Adds the tasks of a day to the ideas of the form's group, in the order of their times, and moves those of an
     /// earlier schedule to the history. Keeps the form for the next time. `None` when the group is gone.
     pub fn add_schedule(&mut self, form: DaySchedule, wake_up: DateTime, lang: Lang) -> Option<Scheduled> {
         let group = form.group.filter(|g| self.group(*g).is_some())?;
-        let old: Vec<u64> = self.scheduled(group, lang).iter().map(|t| t.id).collect();
+        let old: Vec<u64> = self.scheduled(group).iter().map(|t| t.id).collect();
         let replaced = old.into_iter().filter_map(|id| self.remove(crate::Item::Task(id))).collect();
         let mut tasks = form.tasks(wake_up);
         tasks.sort_by_key(|(_, when)| *when);
@@ -213,7 +214,7 @@ mod tests {
         today.lunch.cooked = true;
         // Dinner is cooked before lunch here.
         today.dinner.after = Span::new(0, 30);
-        assert_eq!(d.scheduled(group, Lang::En).len(), 4);
+        assert_eq!(d.scheduled(group).len(), 4);
         let scheduled = d.add_schedule(today.clone(), at("2027-01-02T08:00"), Lang::En).unwrap();
         assert_eq!(names(&d, group, Status::Active), [""; 0]);
         assert_eq!(names(&d, group, Status::Ideas), ["Lunch with Kim", "Cook dinner", "Prepare lunch", "Lunch", "Dinner"]);
@@ -224,6 +225,18 @@ mod tests {
         assert!(d.undo_schedule(scheduled));
         d.lay_out();
         assert_eq!((d.groups, d.history), (before.groups, before.history));
+    }
+
+    #[test]
+    fn a_schedule_in_another_language_is_replaced_too() {
+        let mut d = Document::sample(Lang::En);
+        let group = d.groups[0].id;
+        let form = DaySchedule { group: Some(group), ..Default::default() };
+        for lang in [Lang::En, Lang::Ru, Lang::En] {
+            d.add_schedule(form.clone(), at("2027-01-01T08:00"), lang).unwrap();
+            let want = [Msg::CookLunch, Msg::Lunch, Msg::CookDinner, Msg::Dinner].map(|m| m.text(lang));
+            assert_eq!(names(&d, group, Status::Ideas), want);
+        }
     }
 
     #[test]

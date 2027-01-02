@@ -8,6 +8,8 @@ pub enum Lang {
 }
 
 impl Lang {
+    pub const ALL: [Lang; 2] = [Lang::En, Lang::Ru];
+
     /// The code of the language: `en` or `ru`.
     pub fn code(self) -> &'static str {
         match self {

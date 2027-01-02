@@ -148,7 +148,7 @@ impl App {
             ui.ctx().request_repaint();
         }
         if ok {
-            if !self.doc.scheduled(day.group, self.lang()).is_empty() {
+            if !self.doc.scheduled(day.group).is_empty() {
                 day.typing = None;
                 ui.ctx().request_repaint();
                 return Some(Dialog::ReplaceDay(day));
@@ -223,7 +223,7 @@ impl App {
             Some(when) => format!("•  {}, {}", brief(&t.title), i18n::date_time(lang, format, when, false)),
             None => format!("•  {}", brief(&t.title)),
         };
-        let found = self.doc.scheduled(day.group, lang);
+        let found = self.doc.scheduled(day.group);
         let list = found.into_iter().map(line).collect::<Vec<_>>().join("\n");
         let group = self.doc.name(Item::Group(day.group)).map(brief).unwrap_or_default();
         let (title, replace) = (self.t(Msg::ReplaceTasks), self.t(Msg::Replace));

@@ -48,7 +48,7 @@ It gets a coloured plate there, whatever the status: green when it is at most 20
 and red from 12 hours on.
 "Day schedule" in the "…" menu of Actions adds four tasks with times to the ideas of a group: lunch, dinner, and the
 cooking of each, or only preparing if the food is there already. All are counted from the wake-up time, which is now at
-first; once changed, a cross in its field sets it to now again. Tasks of the group with the same names are replaced after a question, whatever their status and date, with one Undo
+first; once changed, a cross in its field sets it to now again. Tasks of the group with the same names, in English or Russian, are replaced after a question, whatever their status and date, with one Undo
 for all. OK keeps the form, without the wake-up time, for the next time; Settings can reset it.
 The Navigator is a canvas with the active tasks of the selected group, each in a colour of its own. Drag a task to
 move it; one that was not selected shows no handles then. Tap it for handles: the corners resize it, and the round
