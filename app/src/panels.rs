@@ -431,7 +431,7 @@ impl App {
         let row = ui.interact(r, Id::unique(("row", item)), Sense::click());
 
         // What the row says, copied out so that the taps below can change the document.
-        let mut overdue = None;
+        let mut date_label = None;
         let (name, side, open, indent, color_label) = match item {
             Item::Group(id) => {
                 let Some(g) = self.doc.group(id) else { return false };
@@ -445,7 +445,7 @@ impl App {
             Item::Task(id) => {
                 let Some(t) = self.doc.task(id) else { return false };
                 if let Some(when) = t.when {
-                    overdue = clock::overdue(when);
+                    date_label = clock::nearness(when);
                     // The colour changes as time passes.
                     ui.ctx().request_repaint_after(clock::until_next_minute());
                 }
@@ -466,7 +466,7 @@ impl App {
         let mut x = left;
         let mut right = r.right() - 12.0;
         if let Some(side) = side {
-            let plate = overdue.map(|label| theme::row_label(label, &th));
+            let plate = date_label.map(|label| theme::row_label(label, &th));
             let ink = plate.map_or(th.muted, theme::ink_on);
             let g = text(ui, &side, font(13.0), ink, 120.0, 1);
             right -= g.size().x;

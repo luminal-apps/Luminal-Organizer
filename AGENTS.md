@@ -44,7 +44,8 @@ and group, and dropped on a folded group they go to its Ideas.
 Names can have several lines: their field starts with one and grows, and Enter starts a new one. The row of a task shows
 the first two that aren't empty, that of a group only the first, and a card on the canvas as many as fit.
 A task can have a date and time, chosen with Android's own pickers and shown at the right of its row.
-Once it has passed, it gets a coloured plate there, whatever the status: orange, and red from 12 hours on.
+It gets a coloured plate there, whatever the status: green when it is at most 20 hours ahead, orange once it has passed,
+and red from 12 hours on.
 "Day schedule" in the "…" menu of Actions adds four tasks with times to the ideas of a group: lunch, dinner, and the
 cooking of each, or only preparing if the food is there already. All are counted from the wake-up time, which is now at
 first; once changed, a cross in its field sets it to now again. Tasks of the group with the same names are replaced after a question, whatever their status and date, with one Undo
@@ -72,7 +73,7 @@ checks or unchecks all. To check several in a row, tap the checkbox of the first
 | `app/src/panels.rs` | Drawing: each panel paints itself into a rectangle |
 | `core/src/card.rs` | The label colours (`Label`), and the cards of active tasks on the canvas |
 | `app/src/canvas.rs` | The canvas in the Navigator: zoom, gestures, cards |
-| `app/src/clock.rs` | The local time, and which dates have passed |
+| `app/src/clock.rs` | The local time, and the colours of dates near it |
 | `app/src/day.rs` | The window "Day schedule", with its number pad |
 | `app/src/widgets.rs` | Controls for any dialog or panel: dropdown, checkbox with text, small button |
 | `app/src/drag.rs` | Where a dragged task or group lands |

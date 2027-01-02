@@ -2,7 +2,7 @@
 use organizer_core::{DateTime, Label};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const HALF_DAY: u64 = 12 * 60 * 60;
+const HOUR: u64 = 60 * 60;
 
 fn since_epoch() -> Duration {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default()
@@ -27,11 +27,11 @@ pub fn now() -> Option<DateTime> {
     local(since_epoch().as_secs())
 }
 
-/// The colour that marks a task's date now, if it is in the past.
-pub fn overdue(when: DateTime) -> Option<Label> {
+/// The colour that marks a task's date now: see `DateTime::nearness`.
+pub fn nearness(when: DateTime) -> Option<Label> {
     let now = since_epoch().as_secs();
-    // Taking the 12 hours off before the conversion keeps them 12 real hours when the clocks change.
-    when.overdue(local(now)?, local(now.saturating_sub(HALF_DAY))?)
+    // Counting the hours before the conversion keeps them real hours when the clocks change.
+    when.nearness(local(now.saturating_sub(12 * HOUR))?, local(now)?, local(now + 20 * HOUR)?)
 }
 
 /// How long the clock still shows the same minute.

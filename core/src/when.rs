@@ -63,13 +63,15 @@ impl DateTime {
         (self.year, self.month, self.day) == (other.year, other.month, other.day)
     }
 
-    /// The colour that marks a date in the past: red from 12 hours on, orange before. Takes what the clock shows now,
-    /// and what it showed 12 hours ago.
-    pub fn overdue(self, now: DateTime, half_day_ago: DateTime) -> Option<Label> {
+    /// The colour that marks a date near the present: green in the 20 hours before it, orange in the 12 hours after it,
+    /// and red from then on. Takes what the clock showed 12 hours ago, shows now, and will show in 20 hours.
+    pub fn nearness(self, half_day_ago: DateTime, now: DateTime, in_20_hours: DateTime) -> Option<Label> {
         if self <= half_day_ago {
             Some(Label::Red)
         } else if self <= now {
             Some(Label::Orange)
+        } else if self <= in_20_hours {
+            Some(Label::Green)
         } else {
             None
         }
@@ -141,18 +143,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn dates_in_the_past_get_a_colour() {
+    fn dates_near_the_present_and_in_the_past_get_a_colour() {
         let at = |s: &str| s.parse::<DateTime>().unwrap();
-        let (now, ago) = (at("2027-01-01T09:30"), at("2026-12-31T21:30"));
+        let (ago, now, ahead) = (at("2026-12-31T21:30"), at("2027-01-01T09:30"), at("2027-01-02T05:30"));
         for (when, color) in [
-            ("2027-01-01T09:31", None),
+            ("2027-01-02T05:31", None),
+            ("2027-01-02T05:30", Some(Label::Green)),
+            ("2027-01-01T09:31", Some(Label::Green)),
             ("2027-01-01T09:30", Some(Label::Orange)),
             ("2026-12-31T21:31", Some(Label::Orange)),
             ("2026-12-31T21:30", Some(Label::Red)),
             ("2025-06-01T23:00", Some(Label::Red)),
             ("2028-01-01T00:00", None),
         ] {
-            assert_eq!(at(when).overdue(now, ago), color, "{when}");
+            assert_eq!(at(when).nearness(ago, now, ahead), color, "{when}");
         }
     }
 
