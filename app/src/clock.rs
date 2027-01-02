@@ -23,6 +23,10 @@ fn local(seconds: u64) -> Option<DateTime> {
     format!("{year:04}-{month:02}-{:02}T{:02}:{:02}", tm.tm_mday, tm.tm_hour, tm.tm_min).parse().ok()
 }
 
+pub fn now() -> Option<DateTime> {
+    local(since_epoch().as_secs())
+}
+
 /// The colour that marks a task's date now, if it is in the past.
 pub fn overdue(when: DateTime) -> Option<Label> {
     let now = since_epoch().as_secs();

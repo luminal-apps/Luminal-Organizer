@@ -63,6 +63,9 @@ public final class MainActivity extends NativeActivity {
     /** The name and date of "Task adjustments": a null name when cancelled, an empty date for none. */
     private static native void onTask(String name, String when);
 
+    /** The time picked after `pickDate`. */
+    private static native void onDate(String when);
+
     /** A date such as 2027-01-07T14:00 in the words of the app. */
     private static native String dateText(String when, String language, boolean hours24);
 
@@ -268,6 +271,15 @@ public final class MainActivity extends NativeActivity {
                 show.run();
             }));
             showDialog(content, edit, save, cancel, colors, text -> onTask(text, chosen[0]));
+        });
+    }
+
+    /** Called from Rust: the pickers by themselves, over a window that Rust draws. */
+    void pickDate(String when, String language, boolean light, boolean hours24) {
+        runOnUiThread(() -> {
+            if (!isFinishing()) {
+                pickDateTime(when, language, light, hours24, MainActivity::onDate);
+            }
         });
     }
 

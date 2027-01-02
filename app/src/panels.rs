@@ -5,6 +5,7 @@ use crate::drag::{self, Drag, Mark};
 use crate::icons::Icon;
 use crate::platform;
 use crate::theme::{self, ACCENT, BUTTON, CLOSE};
+use crate::widgets::check_mark;
 use eframe::egui::emath::GuiRounding;
 use eframe::egui::text::{LayoutJob, TextWrapping};
 use eframe::egui::{
@@ -22,7 +23,7 @@ const BAR: f32 = 50.0;
 /// The flyout buttons. The panels of one group share a tab bar, and a grip separates the groups.
 const GROUPS: [&[Tab]; 2] = [&[Tab::Actions, Tab::Layers, Tab::History], &[Tab::Info, Tab::Settings]];
 /// The tips in Info. `TipButtons` begins with the buttons that move a task.
-const TIPS: [Msg; 9] = [
+const TIPS: [Msg; 10] = [
     Msg::TipTask,
     Msg::TipGroup,
     Msg::TipHold,
@@ -32,6 +33,7 @@ const TIPS: [Msg; 9] = [
     Msg::TipFingers,
     Msg::TipRestore,
     Msg::TipRange,
+    Msg::TipDay,
 ];
 
 const GITHUB: &str = "https://github.com/luminal-apps/Luminal-Organizer";
@@ -42,6 +44,19 @@ const LICENSES: &str = include_str!("../assets/LICENSES.txt");
 pub struct LicensePage {
     width: f32,
     bottoms: Vec<f32>,
+}
+
+/// How a dialog differs from the others.
+pub struct Frame {
+    pub width: f32,
+    /// A tap beside it closes it.
+    pub stray: bool,
+}
+
+impl Default for Frame {
+    fn default() -> Self {
+        Frame { width: 300.0, stray: true }
+    }
 }
 
 pub fn font(size: f32) -> FontId {
@@ -78,7 +93,7 @@ pub fn text(ui: &Ui, s: &str, font: FontId, color: Color32, width: f32, rows: us
 }
 
 /// Text placed by its left middle.
-fn label(ui: &Ui, at: Pos2, s: &str, font: FontId, color: Color32, width: f32, rows: usize) {
+pub fn label(ui: &Ui, at: Pos2, s: &str, font: FontId, color: Color32, width: f32, rows: usize) {
     let g = text(ui, s, font, color, width, rows);
     ui.painter().galley(pos2(at.x, at.y - g.size().y / 2.0), g, color);
 }
@@ -257,22 +272,28 @@ impl App {
         menu.show(|ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             for (msg, open) in [(Msg::ExpandAll, true), (Msg::CollapseAll, false)] {
-                if self.menu_row(ui, msg) {
+                if self.menu_row(ui, msg, true) {
                     self.doc.set_all_open(open);
                     self.save();
                 }
             }
+            let (line, _) = ui.allocate_exact_size(vec2(ui.min_rect().width(), 9.0), Sense::hover());
+            ui.painter().hline(line.x_range(), line.center().y, Stroke::new(1.0, th.line));
+            // It needs a group to put its tasks in.
+            if self.menu_row(ui, Msg::DaySchedule, !self.doc.groups.is_empty()) {
+                self.open_day();
+            }
         });
     }
 
-    /// One row of a menu. Returns whether it was tapped.
-    fn menu_row(&self, ui: &mut Ui, msg: Msg) -> bool {
+    /// One row of a menu, dim if it can't be used now. Returns whether it was tapped.
+    fn menu_row(&self, ui: &mut Ui, msg: Msg, live: bool) -> bool {
         // PhotoCraft's least width of a menu, without the padding, and its empty slot for a check mark at both ends.
         const WIDTH: f32 = 224.0;
         const SLOT: f32 = 24.0;
-        let (r, re) = ui.allocate_exact_size(vec2(WIDTH, ROW), Sense::click());
-        let mut ink = self.theme().text;
-        if re.is_pointer_button_down_on() {
+        let (r, re) = ui.allocate_exact_size(vec2(WIDTH, ROW), if live { Sense::click() } else { Sense::hover() });
+        let mut ink = self.theme().text.gamma_multiply(if live { 1.0 } else { 0.4 });
+        if live && re.is_pointer_button_down_on() {
             ui.painter().rect_filled(r, 0.0, BUTTON);
             ink = Color32::WHITE;
         }
@@ -877,6 +898,11 @@ impl App {
                         self.set_time_format(value);
                     }
                 }
+                self.heading(ui, Msg::DaySchedule);
+                if self.panel_button(ui, self.t(Msg::ResetForm)).clicked() && self.dialog.is_none() {
+                    self.dialog = Some(Dialog::ResetDay);
+                }
+                ui.add_space(8.0);
             });
         });
     }
@@ -918,18 +944,27 @@ impl App {
     /// A dialog like PhotoCraft's (`DialogHeaderLook::Flat` in craft-libs), with buttons sized for fingers.
     /// `MainActivity.showDialog` draws the same in Java.
     /// Returns what the body returned, then whether Cancel (or the cross) or the main button was tapped.
-    fn dialog_frame<R>(&self, ui: &Ui, id: &str, title: &str, main: &str, body: impl FnOnce(&mut Ui) -> R) -> (R, bool, bool) {
+    pub fn dialog_frame<R>(
+        &self,
+        ui: &Ui,
+        id: &str,
+        title: &str,
+        main: &str,
+        look: Frame,
+        body: impl FnOnce(&mut Ui) -> R,
+    ) -> (R, bool, bool) {
         let th = self.theme();
+        let Frame { width, stray } = look;
         let shadow = egui::Shadow { offset: [0, 10], blur: 32, spread: 0, color: Color32::from_black_alpha(th.shadow) };
         let frame = egui::Frame::NONE.fill(th.panel).stroke(Stroke::new(1.0, th.border)).corner_radius(8.0).shadow(shadow);
         let modal = egui::Modal::new(Id::unique(id)).frame(frame).show(ui.ctx(), |ui| {
-            ui.set_width(300.0);
+            ui.set_width(width);
             ui.spacing_mut().item_spacing = Vec2::ZERO;
-            let (bar, _) = ui.allocate_exact_size(vec2(300.0, TITLE), Sense::hover());
+            let (bar, _) = ui.allocate_exact_size(vec2(width, TITLE), Sense::hover());
             // Inside the edge, so with a smaller radius.
             let top = egui::CornerRadius { nw: 7, ne: 7, sw: 0, se: 0 };
             ui.painter().rect_filled(bar, top, th.title);
-            label(ui, bar.left_center() + vec2(13.0, 0.0), title, FontId::new(17.0, semibold()), th.text, 236.0, 1);
+            label(ui, bar.left_center() + vec2(13.0, 0.0), title, FontId::new(17.0, semibold()), th.text, width - 64.0, 1);
             let close = bar.with_min_x(bar.right() - 44.0);
             let cross = ui.interact(close, Id::unique((id, "close")), Sense::click());
             let mut ink = th.text;
@@ -942,7 +977,7 @@ impl App {
                 ui.painter().line_segment(ends, Stroke::new(1.5, ink));
             }
             let result = egui::Frame::NONE.inner_margin(16.0).show(ui, body).inner;
-            let (row, _) = ui.allocate_exact_size(vec2(300.0, 56.0), Sense::hover());
+            let (row, _) = ui.allocate_exact_size(vec2(width, 56.0), Sense::hover());
             let size = vec2(104.0, 40.0);
             let right = Rect::from_min_size(pos2(row.right() - 16.0 - size.x, row.top()), size);
             let left = right.translate(vec2(-size.x - 6.0, 0.0));
@@ -962,7 +997,7 @@ impl App {
         });
         let close = modal.should_close();
         let (result, [cancel, ok]) = modal.inner;
-        (result, cancel || (close && !ok), ok)
+        (result, cancel || (close && stray && !ok), ok)
     }
 
     /// Draws the open dialog. Each one returns itself while it stays open.
@@ -972,6 +1007,9 @@ impl App {
             Some(Dialog::Import(doc)) => self.import_dialog(ui, doc),
             Some(Dialog::Name(ask, Some(text_box))) => self.name_dialog(ui, ask, text_box),
             Some(Dialog::Task(id, Some(task_box))) => self.task_dialog(ui, id, task_box),
+            Some(Dialog::Day(day)) => self.day_dialog(ui, day),
+            Some(Dialog::ReplaceDay(day)) => self.replace_day_dialog(ui, day),
+            Some(Dialog::ResetDay) => self.reset_day_dialog(ui),
             // None, or one that Java shows.
             other => other,
         };
@@ -982,10 +1020,11 @@ impl App {
         let question = self.t(if self.doc.count(item) > 0 { Msg::DeleteFullGroup } else { Msg::DeleteEmptyGroup });
         let name = &brief(self.doc.name(item).unwrap_or_default());
         let color = self.theme().text;
-        let ((), cancel, delete) = self.dialog_frame(ui, "confirm", self.t(Msg::DeleteGroup), self.t(Msg::Delete), |ui| {
-            paragraph(ui, name, FontId::new(15.0, medium()), color, 3);
-            paragraph(ui, question, font(15.0), color, 3);
-        });
+        let ((), cancel, delete) =
+            self.dialog_frame(ui, "confirm", self.t(Msg::DeleteGroup), self.t(Msg::Delete), Frame::default(), |ui| {
+                paragraph(ui, name, FontId::new(15.0, medium()), color, 3);
+                paragraph(ui, question, font(15.0), color, 3);
+            });
         if delete {
             self.delete(ui.ctx(), item);
         }
@@ -996,11 +1035,12 @@ impl App {
         let color = self.theme().text;
         let count = |msg, doc: &Document| format!("{}: {}", self.t(msg), task_count(self.lang(), doc.task_count()));
         let lines = [count(Msg::ImportInFile, &doc), count(Msg::ImportInApp, &self.doc), self.t(Msg::ImportQuestion).to_owned()];
-        let ((), cancel, replace) = self.dialog_frame(ui, "import", self.t(Msg::Import), self.t(Msg::Replace), |ui| {
-            for s in &lines {
-                paragraph(ui, s, font(15.0), color, 4);
-            }
-        });
+        let ((), cancel, replace) =
+            self.dialog_frame(ui, "import", self.t(Msg::Import), self.t(Msg::Replace), Frame::default(), |ui| {
+                for s in &lines {
+                    paragraph(ui, s, font(15.0), color, 4);
+                }
+            });
         if replace {
             self.import(doc);
             ui.ctx().request_repaint();
@@ -1013,7 +1053,7 @@ impl App {
     fn name_dialog(&mut self, ui: &Ui, ask: Ask, mut text_box: TextBox) -> Option<Dialog> {
         let th = self.theme();
         let TextBox { title, caption, ok: main, text: value, fresh } = &mut text_box;
-        let (_, cancel, ok) = self.dialog_frame(ui, "text", title, main, |ui| {
+        let (_, cancel, ok) = self.dialog_frame(ui, "text", title, main, Frame::default(), |ui| {
             if !caption.is_empty() {
                 field_caption(ui, caption, th.text);
             }
@@ -1032,14 +1072,15 @@ impl App {
     fn task_dialog(&mut self, ui: &Ui, id: u64, mut task_box: TaskBox) -> Option<Dialog> {
         let th = self.theme();
         let TaskBox { name, when } = &mut task_box;
-        let (enter, cancel, save) = self.dialog_frame(ui, "task", self.t(Msg::TaskAdjustments), self.t(Msg::Save), |ui| {
-            field_caption(ui, self.t(Msg::NameContent), th.text);
-            // Enter makes a new line in it.
-            text_field(ui, &th, name, false, true);
-            ui.add_space(12.0);
-            field_caption(ui, self.t(Msg::DateTime), th.text);
-            text_field(ui, &th, when, false, false)
-        });
+        let (enter, cancel, save) =
+            self.dialog_frame(ui, "task", self.t(Msg::TaskAdjustments), self.t(Msg::Save), Frame::default(), |ui| {
+                field_caption(ui, self.t(Msg::NameContent), th.text);
+                // Enter makes a new line in it.
+                text_field(ui, &th, name, false, true);
+                ui.add_space(12.0);
+                field_caption(ui, self.t(Msg::DateTime), th.text);
+                text_field(ui, &th, when, false, false)
+            });
         let typed = when.trim();
         let date = if typed.is_empty() { Some(None) } else { typed.parse::<DateTime>().ok().map(Some) };
         match date {
@@ -1055,14 +1096,14 @@ impl App {
 }
 
 /// A paragraph of a dialog.
-fn paragraph(ui: &mut Ui, s: &str, font: FontId, color: Color32, rows: usize) {
+pub fn paragraph(ui: &mut Ui, s: &str, font: FontId, color: Color32, rows: usize) {
     let g = text(ui, s, font, color, 268.0, rows);
     let (r, _) = ui.allocate_exact_size(vec2(268.0, g.size().y + 6.0), Sense::hover());
     ui.painter().galley(r.min, g, color);
 }
 
 /// The name of a field in a dialog, above it.
-fn field_caption(ui: &mut Ui, s: &str, color: Color32) {
+pub fn field_caption(ui: &mut Ui, s: &str, color: Color32) {
     let (r, _) = ui.allocate_exact_size(vec2(268.0, 24.0), Sense::hover());
     label(ui, pos2(r.left(), r.top() + 9.0), s, font(14.0), color, r.width(), 1);
 }
@@ -1137,12 +1178,11 @@ fn triangle(ui: &Ui, c: Pos2, open: bool, color: Color32) {
     ui.painter().add(Shape::convex_polygon(points, color, Stroke::NONE));
 }
 
-fn checkbox(ui: &Ui, c: Pos2, on: bool, edge: Color32) {
+pub fn checkbox(ui: &Ui, c: Pos2, on: bool, edge: Color32) {
     let b = Rect::from_center_size(c, Vec2::splat(18.0));
     if on {
         ui.painter().rect_filled(b, 4.0, ACCENT);
-        let points = vec![c + vec2(-4.5, 0.5), c + vec2(-1.5, 3.5), c + vec2(4.5, -3.5)];
-        ui.painter().add(Shape::line(points, Stroke::new(2.0, Color32::WHITE)));
+        check_mark(ui, c, Color32::WHITE);
     } else {
         ui.painter().rect_stroke(b, 4.0, Stroke::new(1.5, edge), StrokeKind::Inside);
     }

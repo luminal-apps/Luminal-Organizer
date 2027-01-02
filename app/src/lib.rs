@@ -2,12 +2,14 @@
 mod app;
 mod canvas;
 mod clock;
+mod day;
 mod drag;
 mod icons;
 mod panels;
 mod platform;
 mod theme;
 mod touch;
+mod widgets;
 
 pub use app::App;
 

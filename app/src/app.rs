@@ -1,11 +1,12 @@
 //! The app's state, and everything that changes the tasks.
 use crate::canvas::Canvas;
+use crate::day::DayBox;
 use crate::drag::{Drag, Place};
 use crate::panels::LicensePage;
 use crate::{icons::Icons, platform, theme, touch::DoubleTap};
 use eframe::egui::{self, FontData, FontDefinitions, FontFamily, Rect, pos2};
 use organizer_core::{
-    DateTime, Document, Item, Lang, Moved, Msg, Removed, Restored, Status, ThemeId, TimeFormat,
+    DateTime, Document, Item, Lang, Moved, Msg, Removed, Restored, Scheduled, Status, ThemeId, TimeFormat,
     i18n::task_count,
     store::{self, Store, Unusable},
     tidy_name,
@@ -39,6 +40,12 @@ pub enum Dialog {
     DeleteGroup(u64),
     /// Whether to replace everything with this document, read from a file.
     Import(Document),
+    /// "Day schedule".
+    Day(DayBox),
+    /// Whether the tasks of an earlier schedule may go.
+    ReplaceDay(DayBox),
+    /// Whether to reset the form of "Day schedule".
+    ResetDay,
 }
 
 /// What the Undo of a message takes back.
@@ -46,6 +53,7 @@ pub enum Undo {
     Delete(Removed),
     Restore(Restored),
     Move(Moved),
+    Schedule(Scheduled),
 }
 
 pub struct Toast {
@@ -221,7 +229,7 @@ impl App {
     }
 
     /// Says what happened to a number of tasks, with Undo.
-    fn say_count(&mut self, ctx: &egui::Context, msg: Msg, n: usize, undo: Undo) {
+    pub fn say_count(&mut self, ctx: &egui::Context, msg: Msg, n: usize, undo: Undo) {
         self.say_text(ctx, format!("{}: {}", self.t(msg), task_count(self.lang(), n)), Some(undo));
     }
 
@@ -387,6 +395,11 @@ impl App {
                     self.save();
                 }
             }
+            Some(Undo::Schedule(scheduled)) => {
+                if self.doc.undo_schedule(scheduled) {
+                    self.save();
+                }
+            }
             None => {}
         }
     }
@@ -461,8 +474,10 @@ impl App {
             egui::Popup::close_all(ctx);
         } else if self.drag.take().is_some() {
             // Nothing moves.
-        } else if matches!(self.dialog, Some(Dialog::DeleteGroup(_) | Dialog::Import(_))) {
+        } else if matches!(self.dialog, Some(Dialog::DeleteGroup(_) | Dialog::Import(_) | Dialog::ResetDay)) {
             self.dialog = None;
+        } else if matches!(self.dialog, Some(Dialog::Day(_) | Dialog::ReplaceDay(_))) {
+            self.back_from_day();
         } else if self.tab == Tab::Info && self.license_page.take().is_some() {
             // Back to the rest of Info.
         } else {
@@ -500,6 +515,9 @@ impl eframe::App for App {
             if let (Some(Dialog::Task(id, _)), Some((name, when))) = (asked, answer) {
                 self.answer_task(id, &name, when);
             }
+        }
+        if let Some(when) = platform::take_date() {
+            self.answer_date(when);
         }
         self.continue_files();
         // Android's Back.

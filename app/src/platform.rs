@@ -12,6 +12,8 @@ struct Inbox {
     text: Option<Option<String>>,
     /// The name and date from "Task adjustments". `Some(None)`: cancelled.
     task: Option<Option<(String, Option<DateTime>)>>,
+    /// The time picked for `pick_date`.
+    date: Option<DateTime>,
     /// Left, top, right, bottom, in pixels.
     insets: [i32; 4],
     /// The place picked for an export, as the system names it.
@@ -37,7 +39,7 @@ pub struct TaskTexts {
 }
 
 static INBOX: Mutex<Inbox> =
-    Mutex::new(Inbox { text: None, task: None, insets: [0; 4], export_to: None, exported: None, import: None });
+    Mutex::new(Inbox { text: None, task: None, date: None, insets: [0; 4], export_to: None, exported: None, import: None });
 static CTX: OnceLock<Context> = OnceLock::new();
 
 fn inbox() -> MutexGuard<'static, Inbox> {
@@ -54,6 +56,10 @@ pub fn take_text() -> Option<Option<String>> {
 
 pub fn take_task() -> Option<Option<(String, Option<DateTime>)>> {
     inbox().task.take()
+}
+
+pub fn take_date() -> Option<DateTime> {
+    inbox().date.take()
 }
 
 pub fn take_export_target() -> Option<String> {
@@ -92,6 +98,8 @@ mod sys {
     ) -> bool {
         false
     }
+    /// The preview has no date picker.
+    pub fn pick_date(_when: DateTime, _lang: Lang, _light: bool, _format: TimeFormat) {}
     pub fn set_light_bars(_light: bool) {}
     pub fn leave() {}
     pub fn open_page(url: &str) -> bool {
@@ -172,6 +180,17 @@ mod sys {
         let when = when.map_or(String::new(), String::from);
         let texts = [t.title, t.name, name, t.date, &when, t.no_date, t.clear_date, t.save, t.cancel, lang.code()];
         open_box("adjustTask", theme, &texts, &[theme.light, format == TimeFormat::H24])
+    }
+
+    /// Opens Android's date and time pickers, over what the app shows. The answer is `take_date`, if one is picked.
+    pub fn pick_date(when: DateTime, lang: Lang, light: bool, format: TimeFormat) {
+        with_activity(|env, activity| {
+            let (when, lang) = (env.new_string(String::from(when))?, env.new_string(lang.code())?);
+            let hours24 = format == TimeFormat::H24;
+            let args = [(&when).into(), (&lang).into(), JValue::Bool(light.into()), JValue::Bool(hours24.into())];
+            env.call_method(activity, "pickDate", "(Ljava/lang/String;Ljava/lang/String;ZZ)V", &args)?;
+            Ok(())
+        });
     }
 
     /// Calls a method of `MainActivity` that takes these texts, then the colours, then these flags.
@@ -296,6 +315,12 @@ mod sys {
         let name = if name.is_null() { None } else { env.get_string(&name).ok().map(String::from) };
         let when = env.get_string(&when).ok().and_then(|w| String::from(w).parse().ok());
         inbox().task = Some(name.map(|name| (name, when)));
+        wake();
+    }
+
+    #[unsafe(no_mangle)]
+    extern "system" fn Java_io_github_luminal_1apps_organizer_MainActivity_onDate(mut env: JNIEnv, _: JClass, when: JString) {
+        inbox().date = env.get_string(&when).ok().and_then(|w| String::from(w).parse().ok());
         wake();
     }
 
