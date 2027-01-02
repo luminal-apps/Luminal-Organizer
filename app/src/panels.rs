@@ -330,7 +330,9 @@ impl App {
             .scope_builder(UiBuilder::new().max_rect(view), |ui| {
                 ui.set_clip_rect(view);
                 ui.spacing_mut().item_spacing = Vec2::ZERO;
-                let mut area = egui::ScrollArea::vertical().id_salt("tree").auto_shrink(false);
+                // By default egui lets a finger scroll only once it has seen a touch, so the first swipe would do nothing.
+                let source = egui::scroll_area::ScrollSource::ALL;
+                let mut area = egui::ScrollArea::vertical().id_salt("tree").auto_shrink(false).scroll_source(source);
                 if let Some(y) = scroll {
                     area = area.vertical_scroll_offset(y);
                 }
