@@ -82,7 +82,6 @@ messages! {
     TipDragCard: "Drag a card on the canvas: move it", "Перетащить карточку на холсте: изменить её положение";
     TipTapCard: "Tap a card on the canvas: resize it or change its color", "Нажать на карточку на холсте: изменить её размер или цвет";
     TipFingers: "Two fingers on the canvas: zoom and move it", "Два пальца на холсте: масштаб и перемещение";
-    TipRestore: ": restore the checked tasks in History", ": восстановить отмеченные задачи в Истории";
     TipRange: "Tap a task in History and hold another: check all between", "Нажать на задачу в Истории и удержать другую: отметить все между ними";
     Licenses: "Licenses", "Лицензии";
     // The author wants only the title of this section translated.

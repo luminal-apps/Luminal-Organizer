@@ -22,8 +22,8 @@ const STRIP: f32 = 50.0;
 const BAR: f32 = 50.0;
 /// The flyout buttons. The panels of one group share a tab bar, and a grip separates the groups.
 const GROUPS: [&[Tab]; 2] = [&[Tab::Actions, Tab::Layers, Tab::History], &[Tab::Info, Tab::Settings]];
-/// The tips in Info. `TipButtons` and `TipRestore` begin with the buttons they are about.
-const TIPS: [Msg; 10] = [
+/// The tips in Info. `TipButtons` begins with the buttons it is about.
+const TIPS: [Msg; 9] = [
     Msg::TipTask,
     Msg::TipGroup,
     Msg::TipHold,
@@ -31,7 +31,6 @@ const TIPS: [Msg; 10] = [
     Msg::TipDragCard,
     Msg::TipTapCard,
     Msg::TipFingers,
-    Msg::TipRestore,
     Msg::TipRange,
     Msg::TipDay,
 ];
@@ -779,7 +778,6 @@ impl App {
         for tip in TIPS {
             let icons: &[Icon] = match tip {
                 Msg::TipButtons => &[Icon::Stop, Icon::Record, Icon::Play],
-                Msg::TipRestore => &[Icon::Restore],
                 _ => &[],
             };
             self.bullet(ui, tip, icons);
