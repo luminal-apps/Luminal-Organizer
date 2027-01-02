@@ -89,11 +89,24 @@ pub fn check_row(ui: &mut Ui, th: &Theme, width: f32, name: &str, on: bool) -> b
     re.clicked()
 }
 
+/// The cross at the end of a field, which takes its content back. True when tapped.
+pub fn clear_button(ui: &Ui, th: &Theme, r: Rect, id: Id) -> bool {
+    let re = ui.interact(r, id, Sense::click());
+    if re.is_pointer_button_down_on() {
+        ui.painter().rect_filled(r.shrink(1.0), 5.0, th.pressed);
+    }
+    for side in [-5.0, 5.0] {
+        let ends = [r.center() + vec2(-5.0, side), r.center() + vec2(5.0, -side)];
+        ui.painter().line_segment(ends, Stroke::new(1.5, th.text));
+    }
+    re.clicked()
+}
+
 /// A small outlined button of a dialog. True when tapped.
 pub fn small_button(ui: &Ui, th: &Theme, r: Rect, id: Id, name: &str) -> bool {
     let re = ui.interact(r, id, Sense::click());
     let fill = if re.is_pointer_button_down_on() { th.pressed } else { th.panel };
     ui.painter().rect(r, 6.0, fill, Stroke::new(1.0, th.button_edge), StrokeKind::Inside);
-    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, name, FontId::new(14.0, medium()), th.text);
+    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, name, FontId::new(13.0, medium()), th.text);
     re.clicked()
 }

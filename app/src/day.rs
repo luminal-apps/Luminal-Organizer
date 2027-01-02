@@ -1,11 +1,14 @@
 //! The window "Day schedule": a form for the meals of a day, counted from the time of waking up.
 use crate::app::{App, Dialog, Undo};
-use crate::panels::{Frame, field_caption, font, label, paragraph};
+use crate::panels::{Frame, field_caption, font, label, paragraph, text};
 use crate::theme::Theme;
-use crate::widgets::{FIELD, check_row, dropdown, field_box, small_button};
+use crate::widgets::{FIELD, check_row, clear_button, dropdown, field_box, small_button};
 use crate::{clock, platform, theme};
 use eframe::egui::{self, Align2, Color32, FontId, Id, Rect, Sense, Shape, Stroke, Ui, Vec2, pos2, vec2};
 use organizer_core::{DateTime, DaySchedule, Item, Msg, Span, Status, brief, i18n};
+
+/// The width of the cross in the field of the wake-up time.
+const CLEAR: f32 = 34.0;
 
 /// An interval of the form.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,10 +24,14 @@ pub struct DayBox {
     form: DaySchedule,
     group: u64,
     wake_up: DateTime,
+    /// The time was changed: a cross brings the present one back.
+    changed: bool,
     /// The digit being typed: 0 is the hour, 1 and 2 are the minutes. The number pad is there as long.
     typing: Option<(Field, usize)>,
     /// The typed digit has just changed: bring it into view.
     follow: bool,
+    /// The last tap was on an interval or the number pad. Any other one closes the pad.
+    in_field: bool,
 }
 
 impl DayBox {
@@ -86,13 +93,14 @@ impl App {
         let saved = form.group.filter(|g| self.doc.group(*g).is_some());
         let first = self.doc.groups.first().map(|g| g.id);
         let (Some(group), Some(wake_up)) = (saved.or(selected).or(first), clock::now()) else { return };
-        self.dialog = Some(Dialog::Day(DayBox { form, group, wake_up, typing: None, follow: false }));
+        self.dialog =
+            Some(Dialog::Day(DayBox { form, group, wake_up, changed: false, typing: None, follow: false, in_field: false }));
     }
 
     /// Takes the time picked in Android's own windows.
     pub fn answer_date(&mut self, when: DateTime) {
         if let Some(Dialog::Day(day)) = &mut self.dialog {
-            day.wake_up = when;
+            (day.wake_up, day.changed) = (when, true);
         }
     }
 
@@ -107,7 +115,7 @@ impl App {
 
     pub fn day_dialog(&mut self, ui: &Ui, mut day: DayBox) -> Option<Dialog> {
         let screen = ui.ctx().content_rect().size();
-        let width = (screen.x - 24.0).clamp(280.0, 344.0);
+        let width = (screen.x - 24.0).clamp(280.0, 384.0);
         let inner = width - 32.0;
         let flat = screen.y < 560.0;
         let pad = if flat { &FLAT_PAD } else { &PAD };
@@ -124,6 +132,7 @@ impl App {
                 _ => {}
             }
         }
+        day.in_field = false;
         let th = self.theme();
         let frame = Frame { width, stray: false };
         let ((), cancel, ok) = self.dialog_frame(ui, "day", self.t(Msg::DaySchedule), self.t(Msg::Ok), frame, |ui| {
@@ -133,6 +142,11 @@ impl App {
                 number_pad(ui, &th, inner, pad, columns, &mut day);
             }
         });
+        // Not when a finger only scrolls.
+        if day.typing.is_some() && !day.in_field && ui.input(|i| i.pointer.any_click()) {
+            day.typing = None;
+            ui.ctx().request_repaint();
+        }
         if ok {
             if !self.doc.scheduled(day.group, self.lang()).is_empty() {
                 day.typing = None;
@@ -155,20 +169,25 @@ impl App {
         ui.add_space(10.0);
         field_caption(ui, self.t(Msg::WakeUpTime), th.text);
         let (row, _) = ui.allocate_exact_size(vec2(width, FIELD), Sense::hover());
-        let button = vec2(72.0, FIELD);
-        let field = row.with_max_x(row.right() - 2.0 * (button.x + 6.0));
+        let button = vec2(68.0, FIELD);
+        let field = row.with_max_x(row.right() - 2.0 * (button.x + 4.0));
         let re = ui.interact(field, Id::unique("day-wake-up"), Sense::click());
         field_box(ui, th, field, re.is_pointer_button_down_on(), false);
         let when = i18n::date_time(self.lang(), format, day.wake_up, false);
-        label(ui, field.left_center() + vec2(10.0, 0.0), &when, font(16.0), th.text, field.width() - 14.0, 1);
+        label(ui, field.left_center() + vec2(10.0, 0.0), &when, font(15.0), th.text, field.width() - 10.0 - CLEAR, 1);
+        if day.changed
+            && clear_button(ui, th, field.with_min_x(field.right() - CLEAR), Id::unique("day-now"))
+            && let Some(now) = clock::now()
+        {
+            (day.wake_up, day.changed) = (now, false);
+        }
         if re.clicked() {
-            day.typing = None;
             platform::pick_date(day.wake_up, self.lang(), th.light, format);
         }
         for (i, (msg, minutes)) in [(Msg::Minus30, -30), (Msg::Minus10, -10)].into_iter().enumerate() {
-            let at = pos2(field.right() + 6.0 + i as f32 * (button.x + 6.0), row.top());
+            let at = pos2(field.right() + 4.0 + i as f32 * (button.x + 4.0), row.top());
             if small_button(ui, th, Rect::from_min_size(at, button), Id::unique(("day-minus", i)), self.t(msg)) {
-                day.wake_up = day.wake_up.plus_minutes(minutes);
+                (day.wake_up, day.changed) = (day.wake_up.plus_minutes(minutes), true);
             }
         }
         ui.add_space(12.0);
@@ -177,23 +196,23 @@ impl App {
 
         let (lunch, dinner) = (Msg::LunchCooked, Msg::DinnerCooked);
         for (i, field, after, cooked) in [
-            (1, Field::Lunch, Msg::AfterWakingUp, Some(lunch)),
-            (0, Field::LunchWork, Msg::BeforeLunch, None),
-            (3, Field::Dinner, Msg::AfterLunch, Some(dinner)),
-            (2, Field::DinnerWork, Msg::BeforeDinner, None),
+            (0, Field::LunchWork, Msg::BeforeLunch, Some(lunch)),
+            (1, Field::Lunch, Msg::AfterWakingUp, None),
+            (2, Field::DinnerWork, Msg::BeforeDinner, Some(dinner)),
+            (3, Field::Dinner, Msg::AfterLunch, None),
         ] {
-            // Anew for each row: the one above may have changed it.
-            let (name, at) = day.form.tasks(day.wake_up)[i];
-            let time =
-                if at.same_day(day.wake_up) { i18n::time(format, at) } else { i18n::date_time(self.lang(), format, at, false) };
-            let texts = [self.t(name), self.t(after), &format!("→ {time}")];
-            interval_row(ui, th, width, field, texts, day);
             if let Some(msg) = cooked {
                 let meal = if msg == lunch { &mut day.form.lunch } else { &mut day.form.dinner };
                 if check_row(ui, th, width, self.t(msg), meal.cooked) {
                     meal.cooked = !meal.cooked;
                 }
             }
+            // After the checkbox, which changes it.
+            let (name, at) = day.form.tasks(day.wake_up)[i];
+            let time =
+                if at.same_day(day.wake_up) { i18n::time(format, at) } else { i18n::date_time(self.lang(), format, at, false) };
+            let texts = [self.t(name), self.t(after), &format!("→ {time}")];
+            interval_row(ui, th, width, field, texts, day);
         }
     }
 
@@ -244,25 +263,25 @@ impl App {
     }
 }
 
-/// A row of the form: the name of the task, its interval, and what that counts from above the time it gives.
+/// A row of the form: the name of the task, its interval, what that counts from, and at the right the time it gives.
 fn interval_row(ui: &mut Ui, th: &Theme, width: f32, field: Field, texts: [&str; 3], day: &mut DayBox) {
-    const DIGIT: f32 = 17.0;
-    const COLON: f32 = 9.0;
-    const BOX: f32 = 3.0 * DIGIT + COLON + 14.0;
+    const DIGIT: f32 = 16.0;
+    const COLON: f32 = 8.0;
+    const BOX: f32 = 3.0 * DIGIT + COLON + 12.0;
+    const GAP: f32 = 8.0;
     let (row, _) = ui.allocate_exact_size(vec2(width, 50.0), Sense::hover());
     let [name, after, time] = texts;
     let mid = row.center().y;
-    let names = width * 0.39;
-    label(ui, row.left_center(), name, font(15.0), th.text, names - 6.0, 2);
-
-    let r = Rect::from_min_size(pos2(row.left() + names, mid - 19.0), vec2(BOX, 38.0));
+    let name = text(ui, name, font(15.0), th.text, width * 0.42, 2);
+    let r = Rect::from_min_size(pos2(row.left() + name.size().x + GAP, mid - 19.0), vec2(BOX, 38.0));
+    ui.painter().galley(pos2(row.left(), mid - name.size().y / 2.0), name, th.text);
     // Higher than the box, for fingers.
     let re =
         ui.interact(r.with_min_y(row.top()).with_max_y(row.bottom()), Id::unique(("day-interval", field as u8)), Sense::click());
     let place = day.typing.filter(|t| t.0 == field).map(|t| t.1);
     field_box(ui, th, r, re.is_pointer_button_down_on(), place.is_some());
     let mono = FontId::monospace(18.0);
-    let left = |i: usize| r.left() + 7.0 + i as f32 * DIGIT + if i > 0 { COLON } else { 0.0 };
+    let left = |i: usize| r.left() + 6.0 + i as f32 * DIGIT + if i > 0 { COLON } else { 0.0 };
     for (i, digit) in day.span(field).digits().into_iter().enumerate() {
         let cell = Rect::from_min_size(pos2(left(i), mid - 13.0), vec2(DIGIT, 26.0));
         let mut ink = th.text;
@@ -279,14 +298,20 @@ fn interval_row(ui: &mut Ui, th: &Theme, width: f32, field: Field, texts: [&str;
         let minutes = re.interact_pointer_pos().is_some_and(|p| p.x > colon.x);
         day.typing = Some((field, usize::from(minutes)));
         day.follow = true;
+        day.in_field = true;
     } else if place.is_some() && std::mem::take(&mut day.follow) {
         // A frame later, when the number pad has taken its room.
         ui.scroll_to_rect(row, None);
     }
 
-    let x = r.right() + 9.0;
-    label(ui, pos2(x, mid - 9.0), after, font(13.0), th.muted, row.right() - x, 1);
-    label(ui, pos2(x, mid + 9.0), time, font(14.0), th.text, row.right() - x, 1);
+    let x = r.right() + GAP;
+    let after = text(ui, after, font(13.0), th.muted, row.right() - x, 1);
+    let time = text(ui, time, font(14.0), th.text, row.right() - x, 1);
+    // In one line if there is room for both.
+    let apart = if x + after.size().x + GAP + time.size().x <= row.right() { 0.0 } else { 9.0 };
+    ui.painter().galley(pos2(x, mid - apart - after.size().y / 2.0), after, th.muted);
+    let at = pos2(row.right() - time.size().x, mid + apart - time.size().y / 2.0);
+    ui.painter().galley(at, time, th.text);
 }
 
 /// The digits to type an interval with. Android's keyboard doesn't work well with egui.
@@ -294,6 +319,7 @@ fn number_pad(ui: &mut Ui, th: &Theme, width: f32, keys: &[Key], columns: usize,
     let size = vec2(width / columns as f32, FIELD);
     for row in keys.chunks(columns) {
         let (r, _) = ui.allocate_exact_size(vec2(width, FIELD), Sense::hover());
+        day.in_field |= ui.input(|i| i.pointer.interact_pos().is_some_and(|p| r.contains(p)));
         for (i, key) in row.iter().enumerate() {
             let b = Rect::from_min_size(r.min + vec2(i as f32 * size.x, 0.0), size);
             // A digit that can't be in the marked place is dim.
@@ -347,7 +373,7 @@ mod tests {
 
     fn day() -> DayBox {
         let wake_up = "2027-01-02T08:00".parse().unwrap();
-        DayBox { form: DaySchedule::default(), group: 1, wake_up, typing: None, follow: false }
+        DayBox { form: DaySchedule::default(), group: 1, wake_up, changed: false, typing: None, follow: false, in_field: false }
     }
 
     #[test]

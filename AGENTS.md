@@ -47,7 +47,7 @@ A task can have a date and time, chosen with Android's own pickers and shown at 
 Once it has passed, it gets a coloured plate there, whatever the status: orange, and red from 12 hours on.
 "Day schedule" in the "…" menu of Actions adds four tasks with times to the ideas of a group: lunch, dinner, and the
 cooking of each, or only preparing if the food is there already. All are counted from the wake-up time, which is now at
-first. Tasks of the group with the same names are replaced after a question, whatever their status and date, with one Undo
+first; once changed, a cross in its field sets it to now again. Tasks of the group with the same names are replaced after a question, whatever their status and date, with one Undo
 for all. OK keeps the form, without the wake-up time, for the next time; Settings can reset it.
 The Navigator is a canvas with the active tasks of the selected group, each in a colour of its own. Drag a task to
 move it; one that was not selected shows no handles then. Tap it for handles: the corners resize it, and the round
@@ -91,6 +91,8 @@ checks or unchecks all. To check several in a row, tap the checkbox of the first
   then takes the taps of both. `dialog_frame` uses `(id, 0)` and `(id, 1)` for its buttons.
 - **The names of scheduled tasks** (`NAMES` in `schedule.rs`) are how an earlier schedule is found. If a translation
   changes, tasks with the old name are no longer replaced.
+- **A tap outside a text field or interval** takes the focus from it and hides the keyboard or number pad, in the Java
+  windows (`showDialog`) as in `day.rs`.
 - **One dialog at a time:** `App::dialog` (`enum Dialog`) holds the open one. Java must answer every request to open
   one, also when it refuses: until then no other dialog opens.
 - **Canvas:** `canvas::Content` says what it shows; only tabs with a canvas of their own change it. Areas are parts of

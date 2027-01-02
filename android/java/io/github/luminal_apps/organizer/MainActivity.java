@@ -12,6 +12,7 @@ import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -28,12 +29,15 @@ import android.util.TypedValue;
 import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -448,7 +452,33 @@ public final class MainActivity extends NativeActivity {
         scroll.addView(content);
 
         boolean[] accepted = {false};
-        Dialog box = new Dialog(this, R.style.Dialog);
+        int slop = ViewConfiguration.get(this).getScaledTouchSlop();
+        Dialog box = new Dialog(this, R.style.Dialog) {
+            private float downX, downY;
+
+            /** A tap anywhere but on the field takes the focus from it and hides the keyboard. */
+            @Override
+            public boolean dispatchTouchEvent(MotionEvent event) {
+                // First the button or field under the finger: without the keyboard the dialog moves.
+                boolean handled = super.dispatchTouchEvent(event);
+                float x = event.getX(), y = event.getY();
+                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                    downX = x;
+                    downY = y;
+                } else if (event.getActionMasked() == MotionEvent.ACTION_UP && edit.hasFocus()
+                        && Math.hypot(x - downX, y - downY) <= slop) {
+                    Rect field = new Rect();
+                    edit.getGlobalVisibleRect(field);
+                    if (!field.contains((int) x, (int) y)) {
+                        // Something else must take it, or Android gives it back.
+                        content.setFocusableInTouchMode(true);
+                        content.requestFocus();
+                        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(edit.getWindowToken(), 0);
+                    }
+                }
+                return handled;
+            }
+        };
         dialog = box;
         box.setContentView(scroll);
         // A stray tap must not throw away what was typed; Back and Cancel do.
