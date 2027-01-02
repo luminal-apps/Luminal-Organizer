@@ -23,11 +23,12 @@ const BAR: f32 = 50.0;
 /// The flyout buttons. The panels of one group share a tab bar, and a grip separates the groups.
 const GROUPS: [&[Tab]; 2] = [&[Tab::Actions, Tab::Layers, Tab::History], &[Tab::Info, Tab::Settings]];
 /// The tips in Info. `TipButtons` begins with the buttons it is about.
-const TIPS: [Msg; 9] = [
+const TIPS: [Msg; 10] = [
     Msg::TipTask,
     Msg::TipGroup,
     Msg::TipHold,
     Msg::TipButtons,
+    Msg::TipDone,
     Msg::TipDragCard,
     Msg::TipTapCard,
     Msg::TipFingers,

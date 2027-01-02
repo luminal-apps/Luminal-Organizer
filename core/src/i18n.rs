@@ -79,6 +79,7 @@ messages! {
     TipGroup: "Double-tap a group: fold or unfold it", "Дважды нажать на группу: свернуть или развернуть";
     TipHold: "Hold a task or group and drag: reorder", "Удержать задачу или группу и перетащить: изменить порядок";
     TipButtons: ": move the selected task to Backlog, Ideas or Active", ": переместить выбранную задачу в Бэклог, Идеи или Активные";
+    TipDone: "Task done: there is no special \"done\" status. If you're done with a task, just use the trash bin button. You can always restore it: the history has no limit", "Задача выполнена: особого статуса «Готово» нет. Если задача выполнена, просто нажмите кнопку с корзиной. Задачу всегда можно восстановить: история не ограничена";
     TipDragCard: "Drag a card on the canvas: move it", "Перетащить карточку на холсте: изменить её положение";
     TipTapCard: "Tap a card on the canvas: resize it or change its color", "Нажать на карточку на холсте: изменить её размер или цвет";
     TipFingers: "Two fingers on the canvas: zoom and move it", "Два пальца на холсте: масштаб и перемещение";

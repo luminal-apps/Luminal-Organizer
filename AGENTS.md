@@ -58,7 +58,7 @@ one at the left changes its colour. Another tap hides them. Zoom up to 300 % and
 the slider. The further you zoom in, the stronger the red border.
 Settings has four interface brightnesses, two languages, English and Russian, and 24-hour or 12-hour time.
 Info has Export and Import: all tasks and settings as one JSON file, for a backup or another phone. Import replaces
-what is in the app. Tips, folded at first, lists the double taps, holds and other gestures.
+what is in the app. Tips, folded at first, lists the double taps, holds and other gestures, and says what to do with done tasks.
 Licenses has the credits and the full licence texts of everything in the app.
 
 History lists the deleted tasks, also those of deleted groups, with the latest on top and their dates as in
