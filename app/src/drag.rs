@@ -48,6 +48,17 @@ pub fn rows(doc: &Document, only_groups: bool) -> Vec<Item> {
     rows
 }
 
+/// A height in the tree counted in rows, which can differ in height: 2.5 is the middle of the third. `tops` has the top
+/// of each row and the bottom of the last one.
+pub fn in_rows(tops: &[f32], y: f32) -> f32 {
+    let row = tops.partition_point(|top| *top <= y);
+    match (row.checked_sub(1).and_then(|i| tops.get(i)), tops.get(row)) {
+        (Some(top), Some(bottom)) => (row - 1) as f32 + (y - top) / (bottom - top),
+        (None, _) => 0.0,
+        (_, None) => tops.len().saturating_sub(1) as f32,
+    }
+}
+
 /// Where a task or group lands when dropped at `y`, counted in rows from the top of the tree.
 pub fn target(doc: &Document, rows: &[Item], item: Item, y: f32) -> Option<(Place, Mark)> {
     let last = rows.len().checked_sub(1)?;
@@ -131,6 +142,16 @@ mod tests {
         ] {
             assert_eq!(at(y), (place, mark), "at {y}");
         }
+    }
+
+    #[test]
+    fn a_height_is_counted_in_rows_of_any_height() {
+        let tops = [0.0, 40.0, 140.0, 180.0];
+        for (y, row) in [(-5.0, 0.0), (0.0, 0.0), (20.0, 0.5), (40.0, 1.0), (90.0, 1.5), (160.0, 2.5), (180.0, 3.0), (999.0, 3.0)]
+        {
+            assert_eq!(in_rows(&tops, y), row, "at {y}");
+        }
+        assert_eq!(in_rows(&[0.0], 7.0), 0.0);
     }
 
     #[test]

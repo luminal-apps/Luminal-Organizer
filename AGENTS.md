@@ -43,8 +43,9 @@ Tasks live in groups (Work, Life, Hobby and your own), each with three statuses.
 Tap an arrow or double-tap a group to fold it, and double-tap a task for its adjustments.
 Hold a task or a group and drag it to move it; a blue line shows where it will land. Tasks can go to any status
 and group, and dropped on a folded group they go to its Ideas.
-Names can have several lines: their field starts with one and grows, and Enter starts a new one. The row of a task shows
-the first two that aren't empty, that of a group only the first, and a card on the canvas as many as fit.
+Names can have several lines: their field starts with one and grows, and Enter starts a new one. The row of a task
+shows all that aren't empty and grows with them, that of a group only the first, one in History the first two, and a
+card on the canvas as many as fit.
 A task can have a date and time, chosen with Android's own pickers and shown at the right of its row.
 It gets a coloured plate there, whatever the status: green when it is at most 20 hours ahead, orange once it has passed,
 and red from 12 hours on.

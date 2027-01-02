@@ -15,6 +15,9 @@ use organizer_core::i18n::{date_time, task_count};
 use organizer_core::{DateTime, Document, Item, Lang, Msg, Status, TimeFormat, brief};
 
 const ROW: f32 = 44.0;
+/// Where the name of a task begins in its row of the tree, and the space right of the row's last text.
+const TASK_NAME: f32 = 84.0;
+const ROW_END: f32 = 12.0;
 const TAB: f32 = 38.0;
 /// The title row of a dialog.
 const TITLE: f32 = 40.0;
@@ -97,14 +100,17 @@ pub fn text(ui: &Ui, s: &str, font: FontId, color: Color32, width: f32, rows: us
 fn end_text(ui: &Ui, end: Pos2, s: &str, ink: Color32, plate: Option<Color32>) -> f32 {
     let g = text(ui, s, font(13.0), ink, 120.0, 1);
     let place = Rect::from_min_size(pos2(end.x - g.size().x, end.y - g.size().y / 2.0), g.size());
-    let mut left = place.left() - 8.0;
     if let Some(fill) = plate {
         // Around the text, which stays in line with that of the other rows.
         ui.painter().rect_filled(place.expand2(vec2(5.0, 3.0)), 2.0, fill);
-        left -= 5.0;
     }
     ui.painter().galley(place.min, g, ink);
-    left
+    end.x - end_space(ui, s, ink, plate)
+}
+
+/// The width that `end_text` takes, with the gap before it.
+fn end_space(ui: &Ui, s: &str, ink: Color32, plate: Option<Color32>) -> f32 {
+    text(ui, s, font(13.0), ink, 120.0, 1).size().x + if plate.is_some() { 13.0 } else { 8.0 }
 }
 
 /// Text placed by its left middle.
@@ -320,6 +326,7 @@ impl App {
         let mark = self.continue_drag(ui, r);
         // The rows are listed first: tapping one changes the tree.
         let rows = drag::rows(&self.doc, self.drags_group());
+        let tops = self.row_tops(ui, &rows, r.width());
         let (pad, scroll) = match &self.drag {
             Some(d) => (d.pad, Some(d.scroll)),
             None => (0.0, self.tree_scroll.take()),
@@ -336,9 +343,15 @@ impl App {
                 if let Some(y) = scroll {
                     area = area.vertical_scroll_offset(y);
                 }
-                let output = area.show_rows(ui, ROW, rows.len(), |ui, range| {
-                    for item in rows.get(range).unwrap_or_default() {
-                        let (rect, _) = ui.allocate_exact_size(vec2(r.width(), ROW), Sense::hover());
+                let output = area.show_viewport(ui, |ui, seen| {
+                    ui.set_height(tops[rows.len()]);
+                    let origin = ui.max_rect().min;
+                    for (item, edges) in rows.iter().zip(tops.windows(2)) {
+                        if edges[1] < seen.top() || edges[0] > seen.bottom() {
+                            continue;
+                        }
+                        let size = vec2(r.width(), edges[1] - edges[0]);
+                        let rect = Rect::from_min_size(origin + vec2(0.0, edges[0]), size);
                         if self.row(ui, rect, *item) {
                             held = Some((*item, rect));
                         }
@@ -350,7 +363,7 @@ impl App {
         if let Some(mark) = mark {
             let top = view.top() - scroll.unwrap_or(offset);
             let (left, right) = (r.left() + 4.0, r.right() - 4.0);
-            let at = |row: usize| top + row as f32 * ROW;
+            let at = |row: usize| top + tops[row.min(rows.len())];
             let bands = match mark {
                 Mark::Line(row) => {
                     // At the very top or bottom the line stays whole.
@@ -370,6 +383,33 @@ impl App {
         if let (Some((item, row)), None) = (held, &self.drag) {
             self.start_drag(ui, r, item, row, offset);
         }
+    }
+
+    /// The top of each row of the tree, and the bottom of the last one, from the top of the tree.
+    fn row_tops(&self, ui: &Ui, rows: &[Item], width: f32) -> Vec<f32> {
+        let mut y = 0.0;
+        let mut tops = vec![y];
+        for item in rows {
+            y += match item {
+                Item::Task(id) => self.doc.task(*id).map_or(ROW, |t| {
+                    let name = self.task_name(ui, &brief(&t.title), t.when, width);
+                    // Two lines fit in a common row.
+                    (name.size().y + 8.0).ceil().max(ROW)
+                }),
+                _ => ROW,
+            };
+            tops.push(y);
+        }
+        tops
+    }
+
+    /// All lines of a task's name, as wide as its date leaves room for. The height of the row comes from it.
+    fn task_name(&self, ui: &Ui, name: &str, when: Option<DateTime>, width: f32) -> std::sync::Arc<egui::Galley> {
+        let date = when.map_or(0.0, |when| {
+            let (s, ink, plate) = self.date_look(when);
+            end_space(ui, &s, ink, plate)
+        });
+        text(ui, name, font(15.0), self.theme().text, width - TASK_NAME - ROW_END - date, usize::MAX)
     }
 
     fn drags_group(&self) -> bool {
@@ -408,19 +448,20 @@ impl App {
         });
         let is_group = matches!(drag.item, Item::Group(_));
         let rows = drag::rows(&self.doc, is_group);
+        let tops = self.row_tops(ui, &rows, r.width());
         drag.moved |= pos.distance(drag.from) > 8.0;
         if drag.moved && down {
             // The nearer to the edge, the faster.
             let down = ((pos.y - (r.bottom() - ROW)) / ROW).clamp(0.0, 1.0);
             let up = ((r.top() + ROW - pos.y) / ROW).clamp(0.0, 1.0);
-            let hidden = (rows.len() as f32 * ROW - r.height()).max(0.0);
+            let hidden = (tops[rows.len()] - r.height()).max(0.0);
             let scroll = (drag.scroll + (down - up) * 600.0 * dt).clamp(0.0, hidden);
             if scroll != drag.scroll {
                 drag.scroll = scroll;
                 ui.ctx().request_repaint();
             }
         }
-        let y = (pos.y - r.top() - drag.pad + drag.scroll) / ROW;
+        let y = drag::in_rows(&tops, pos.y - r.top() - drag.pad + drag.scroll);
         let target = if drag.moved { drag::target(&self.doc, &rows, drag.item, y) } else { None };
         if down && !cancelled && self.doc.exists(drag.item) {
             self.drag = Some(drag);
@@ -433,9 +474,10 @@ impl App {
             // The groups unfold again: keep the dragged one where the finger was.
             let rows = drag::rows(&self.doc, false);
             let index = rows.iter().position(|i| *i == drag.item).unwrap_or(0);
-            let hidden = (rows.len() as f32 * ROW - r.height()).max(0.0);
+            let tops = self.row_tops(ui, &rows, r.width());
+            let hidden = (tops[rows.len()] - r.height()).max(0.0);
             let below_top = (pos.y - r.top() - ROW / 2.0).clamp(0.0, (r.height() - ROW).max(0.0));
-            self.tree_scroll = Some((index as f32 * ROW - below_top).clamp(0.0, hidden));
+            self.tree_scroll = Some((tops[index] - below_top).clamp(0.0, hidden));
         }
         ui.ctx().request_repaint();
         None
@@ -476,12 +518,12 @@ impl App {
         let mid = r.center().y;
         let left = r.left() + 14.0 + indent;
         let mut x = left;
-        let mut right = r.right() - 12.0;
+        let mut right = r.right() - ROW_END;
         if let Some(side) = side {
             right = end_text(ui, pos2(right, mid), &side, th.muted, None);
         }
         if let Some(when) = date {
-            right = self.date_plate(ui, pos2(right, mid), when);
+            self.date_plate(ui, pos2(right, mid), when);
         }
         // Only groups fold.
         if let Some(open) = open {
@@ -504,9 +546,13 @@ impl App {
             // Ties the tasks to their status: a line down from its icon, a little past the row at both ends.
             ui.painter().vline(x + 30.0, r.y_range().expand(5.0), Stroke::new(1.0, th.line));
         }
-        x += 48.0;
-        let (size, lines) = if icon.is_some() { (16.0, 1) } else { (15.0, 2) };
-        label(ui, pos2(x, mid), &name, font(size), color, right - x, lines);
+        if let Item::Task(_) = item {
+            let name = self.task_name(ui, &name, date, r.width());
+            ui.painter().galley(pos2(r.left() + TASK_NAME, mid - name.size().y / 2.0), name, color);
+        } else {
+            x += 48.0;
+            label(ui, pos2(x, mid), &name, font(16.0), color, right - x, 1);
+        }
 
         if row.clicked() {
             let on_arrow = open.is_some() && row.interact_pointer_pos().is_some_and(|p| p.x < left + 20.0);
@@ -590,12 +636,18 @@ impl App {
     /// The date of a task at the right end of its row, on a plate that says how near it is. Returns where the space
     /// for the name ends.
     fn date_plate(&self, ui: &Ui, end: Pos2, when: DateTime) -> f32 {
-        let th = self.theme();
         // The colour changes as time passes.
         ui.ctx().request_repaint_after(clock::until_next_minute());
+        let (s, ink, plate) = self.date_look(when);
+        end_text(ui, end, &s, ink, plate)
+    }
+
+    /// The text of a date in a row, its colour, and that of the plate if it has one.
+    fn date_look(&self, when: DateTime) -> (String, Color32, Option<Color32>) {
+        let th = self.theme();
         let plate = clock::nearness(when).map(|label| theme::row_label(label, &th));
         let s = date_time(self.lang(), self.doc.settings.time_format, when, false);
-        end_text(ui, end, &s, plate.map_or(th.muted, theme::ink_on), plate)
+        (s, plate.map_or(th.muted, theme::ink_on), plate)
     }
 
     /// The deleted tasks, the latest on top. A tap anywhere on a row checks it, and holding one checks a range.
