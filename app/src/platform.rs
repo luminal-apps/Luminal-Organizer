@@ -148,6 +148,22 @@ mod sys {
         result.is_ok()
     }
 
+    /// The code of the phone's language, such as `de` or `fil`; empty if Android doesn't say.
+    /// Not `AndroidApp::config().language()`: it panics on codes of three letters.
+    pub fn language() -> String {
+        let mut code = String::new();
+        with_activity(|env, activity| {
+            let resources = env.call_method(activity, "getResources", "()Landroid/content/res/Resources;", &[])?.l()?;
+            let config = env.call_method(&resources, "getConfiguration", "()Landroid/content/res/Configuration;", &[])?.l()?;
+            let locales = env.call_method(&config, "getLocales", "()Landroid/os/LocaleList;", &[])?.l()?;
+            let locale = env.call_method(&locales, "get", "(I)Ljava/util/Locale;", &[JValue::Int(0)])?.l()?;
+            let language = JString::from(env.call_method(&locale, "getLanguage", "()Ljava/lang/String;", &[])?.l()?);
+            code = env.get_string(&language)?.into();
+            Ok(())
+        });
+        code
+    }
+
     pub fn ask_text(theme: &Theme, title: &str, caption: &str, initial: &str, ok: &str, cancel: &str) -> bool {
         open_box("askText", theme, &[title, caption, initial, ok, cancel], &[])
     }

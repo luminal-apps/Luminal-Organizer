@@ -18,7 +18,9 @@ impl Lang {
 
     /// From a code such as `ru` or `en-GB`; English for every language without a translation.
     pub fn from_code(code: &str) -> Lang {
-        if code.to_ascii_lowercase().starts_with("ru") { Lang::Ru } else { Lang::En }
+        // Only the whole first part counts: `rue` is Rusyn, not Russian.
+        let language = code.split(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or_default();
+        if language.eq_ignore_ascii_case("ru") { Lang::Ru } else { Lang::En }
     }
 }
 
@@ -160,6 +162,16 @@ pub fn date_time(lang: Lang, format: TimeFormat, when: DateTime, with_year: bool
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn languages_without_a_translation_become_english() {
+        for code in ["ru", "ru-RU", "ru_RU.UTF-8", "RU"] {
+            assert_eq!(Lang::from_code(code), Lang::Ru, "{code}");
+        }
+        for code in ["en", "en-GB", "de", "ar-EG", "fil", "fil-PH", "rue", "C", ""] {
+            assert_eq!(Lang::from_code(code), Lang::En, "{code}");
+        }
+    }
 
     #[test]
     fn dates_follow_the_language_and_the_time_format() {
