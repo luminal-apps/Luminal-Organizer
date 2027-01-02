@@ -353,11 +353,14 @@ public final class MainActivity extends NativeActivity {
     }
 
     private void addField(LinearLayout content, View field, int above) {
-        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
+        LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                // A text field is as high as its text, within the limits set in textField.
+                field instanceof EditText ? LinearLayout.LayoutParams.WRAP_CONTENT : dp(44));
         size.setMargins(dp(15), dp(above), dp(15), 0);
         content.addView(field, size);
     }
 
+    /** A field for a name of one or several lines: Enter starts a new one. */
     private EditText textField(String initial, Colors colors) {
         int fill = colors.field, edge = colors.fieldEdge, ink = colors.text;
         EditText edit = new EditText(new ContextThemeWrapper(this, R.style.Dialog)) {
@@ -377,9 +380,9 @@ public final class MainActivity extends NativeActivity {
             }
         };
         edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
-        edit.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        edit.setFilters(new InputFilter[] {new InputFilter.LengthFilter(500)});
+                | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        edit.setImeOptions(EditorInfo.IME_ACTION_NONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        edit.setFilters(new InputFilter[] {new InputFilter.LengthFilter(5000)});
         edit.setTypeface(Typeface.createFromAsset(getAssets(), "Inter-Regular.ttf"));
         edit.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         edit.setTextColor(ink);
@@ -387,7 +390,18 @@ public final class MainActivity extends NativeActivity {
         background.addState(new int[] {android.R.attr.state_focused}, box(fill, colors.focus, 6));
         background.addState(new int[0], box(fill, edge, 6));
         edit.setBackground(background);
-        edit.setPadding(dp(10), 0, dp(10), 0);
+        edit.setMinHeight(dp(44));
+        edit.setPadding(dp(10), dp(10), dp(10), dp(10));
+        // One line at first, as high as the other fields. It grows with the text.
+        edit.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        edit.setMaxLines(8);
+        // A longer text scrolls in the field, not the dialog around it.
+        edit.setOnTouchListener((view, event) -> {
+            if (view.canScrollVertically(1) || view.canScrollVertically(-1)) {
+                view.getParent().requestDisallowInterceptTouchEvent(true);
+            }
+            return false;
+        });
         if (Build.VERSION.SDK_INT >= 29) {
             GradientDrawable cursor = new GradientDrawable();
             cursor.setColor(ink);
@@ -395,7 +409,6 @@ public final class MainActivity extends NativeActivity {
             edit.setTextCursorDrawable(cursor);
         }
         edit.setText(initial);
-        edit.setSelection(edit.length());
         return edit;
     }
 
@@ -436,7 +449,6 @@ public final class MainActivity extends NativeActivity {
             accepted[0] = true;
             box.dismiss();
         });
-        edit.setOnEditorActionListener((view, action, event) -> yes.performClick());
         Window window = box.getWindow();
         // As the window's own background it casts Android's shadow.
         window.setBackgroundDrawable(box(panel, border, 8));

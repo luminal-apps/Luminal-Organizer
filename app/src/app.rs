@@ -8,6 +8,7 @@ use organizer_core::{
     DateTime, Document, Item, Lang, Moved, Msg, Removed, Restored, Status, ThemeId, TimeFormat,
     i18n::task_count,
     store::{self, Store, Unusable},
+    tidy_name,
 };
 use std::{collections::HashSet, path::Path, sync::Arc, time::Duration};
 
@@ -261,7 +262,7 @@ impl App {
         let Some((name, when)) = self.doc.task(id).map(|t| (t.title.clone(), t.when)) else { return };
         let texts = platform::TaskTexts {
             title: self.t(Msg::TaskAdjustments),
-            name: self.t(Msg::Name),
+            name: self.t(Msg::NameContent),
             date: self.t(Msg::DateTime),
             no_date: self.t(Msg::NoDate),
             clear_date: self.t(Msg::ClearDate),
@@ -275,7 +276,7 @@ impl App {
 
     /// Does what the name was asked for.
     pub fn answer(&mut self, asked: Ask, text: &str) {
-        let text = one_line(text);
+        let text = tidy_name(text);
         if text.is_empty() {
             return;
         }
@@ -289,7 +290,7 @@ impl App {
 
     /// Saves what was entered in "Task adjustments".
     pub fn answer_task(&mut self, id: u64, name: &str, when: Option<DateTime>) {
-        let name = one_line(name);
+        let name = tidy_name(name);
         // A task can't be without a name: it keeps the old one.
         if !name.is_empty() {
             self.doc.rename(Item::Task(id), &name);
@@ -542,11 +543,6 @@ impl eframe::App for App {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         self.theme().panel.to_normalized_gamma_f32()
     }
-}
-
-/// A name as typed, without line breaks and spare spaces.
-fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The theme for what egui draws itself: menus, dialogs and their buttons.

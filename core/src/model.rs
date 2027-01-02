@@ -19,12 +19,23 @@ impl Status {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Task {
     pub id: u64,
+    /// The name, or all of the content: it can have several lines.
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<DateTime>,
     /// How it looks on the canvas, once it has been active. See `Document::lay_out`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card: Option<Card>,
+}
+
+/// A name for a place with little room, such as a row of a list: without empty lines.
+pub fn brief(name: &str) -> String {
+    name.lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join("\n")
+}
+
+/// A name as typed, with its line breaks, but without empty space around it and at the ends of lines.
+pub fn tidy_name(text: &str) -> String {
+    text.lines().map(str::trim_end).collect::<Vec<_>>().join("\n").trim().to_owned()
 }
 
 /// The tasks of one group that share a status.
@@ -566,6 +577,14 @@ mod tests {
         let g = d.groups[0].id;
         let t = d.add_task(g, Status::Backlog, "Report").unwrap();
         (d, g, t)
+    }
+
+    #[test]
+    fn a_name_keeps_its_lines_and_a_row_leaves_out_the_empty_ones() {
+        let name = tidy_name(" \n Shop  \r\n\n- milk\n  - oat \n\n");
+        assert_eq!(name, "Shop\n\n- milk\n  - oat");
+        assert_eq!(tidy_name(" \n "), "");
+        assert_eq!(brief(&name), "Shop\n- milk\n  - oat");
     }
 
     #[test]

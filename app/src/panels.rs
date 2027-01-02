@@ -10,7 +10,7 @@ use eframe::egui::{
     self, Align2, Color32, FontFamily, FontId, Id, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 use organizer_core::i18n::{date_time, task_count};
-use organizer_core::{DateTime, Document, Item, Lang, Msg, Status, TimeFormat};
+use organizer_core::{DateTime, Document, Item, Lang, Msg, Status, TimeFormat, brief};
 
 const ROW: f32 = 44.0;
 const TAB: f32 = 38.0;
@@ -412,7 +412,7 @@ impl App {
         let (name, side, open, indent, color_label) = match item {
             Item::Group(id) => {
                 let Some(g) = self.doc.group(id) else { return false };
-                (g.name.clone(), Some(task_count(lang, g.task_count())), Some(g.open && !self.drags_group()), 0.0, None)
+                (brief(&g.name), Some(task_count(lang, g.task_count())), Some(g.open && !self.drags_group()), 0.0, None)
             }
             Item::List(id, s) => {
                 let Some(g) = self.doc.group(id) else { return false };
@@ -422,7 +422,7 @@ impl App {
             Item::Task(id) => {
                 let Some(t) = self.doc.task(id) else { return false };
                 let when = t.when.map(|w| date_time(lang, self.doc.settings.time_format, w, false));
-                (t.title.clone(), when, None, 22.0, self.doc.label(id))
+                (brief(&t.title), when, None, 22.0, self.doc.label(id))
             }
         };
 
@@ -577,7 +577,7 @@ impl App {
                     }
                     checkbox(ui, check_area.center(), self.checked.contains(&id), th.edge);
                     let x = r.left() + 50.0;
-                    label(ui, pos2(x, r.center().y), &deleted.task.title, font(15.0), th.text, r.right() - 12.0 - x, 2);
+                    label(ui, pos2(x, r.center().y), &brief(&deleted.task.title), font(15.0), th.text, r.right() - 12.0 - x, 2);
                     // The second tap of a double tap lands on the row that moved up: leave that one alone.
                     if row.clicked() && !row.double_clicked() {
                         restore = Some(id);
@@ -965,7 +965,7 @@ impl App {
     fn delete_dialog(&mut self, ui: &Ui, id: u64) -> Option<Dialog> {
         let item = Item::Group(id);
         let question = self.t(if self.doc.count(item) > 0 { Msg::DeleteFullGroup } else { Msg::DeleteEmptyGroup });
-        let name = self.doc.name(item).unwrap_or_default();
+        let name = &brief(self.doc.name(item).unwrap_or_default());
         let color = self.theme().text;
         let ((), cancel, delete) = self.dialog_frame(ui, "confirm", self.t(Msg::DeleteGroup), self.t(Msg::Delete), |ui| {
             paragraph(ui, name, FontId::new(15.0, medium()), color, 3);
@@ -998,14 +998,14 @@ impl App {
     fn name_dialog(&mut self, ui: &Ui, ask: Ask, mut text_box: TextBox) -> Option<Dialog> {
         let th = self.theme();
         let TextBox { title, caption, ok: main, text: value, fresh } = &mut text_box;
-        let (enter, cancel, ok) = self.dialog_frame(ui, "text", title, main, |ui| {
+        let (_, cancel, ok) = self.dialog_frame(ui, "text", title, main, |ui| {
             if !caption.is_empty() {
                 field_caption(ui, caption, th.text);
             }
-            text_field(ui, &th, value, *fresh)
+            text_field(ui, &th, value, *fresh, true)
         });
         *fresh = false;
-        if ok || enter {
+        if ok {
             self.answer(ask, &text_box.text);
             return None;
         }
@@ -1018,11 +1018,12 @@ impl App {
         let th = self.theme();
         let TaskBox { name, when } = &mut task_box;
         let (enter, cancel, save) = self.dialog_frame(ui, "task", self.t(Msg::TaskAdjustments), self.t(Msg::Save), |ui| {
-            field_caption(ui, self.t(Msg::Name), th.text);
-            let enter = text_field(ui, &th, name, false);
+            field_caption(ui, self.t(Msg::NameContent), th.text);
+            // Enter makes a new line in it.
+            text_field(ui, &th, name, false, true);
             ui.add_space(12.0);
             field_caption(ui, self.t(Msg::DateTime), th.text);
-            text_field(ui, &th, when, false) || enter
+            text_field(ui, &th, when, false, false)
         });
         let typed = when.trim();
         let date = if typed.is_empty() { Some(None) } else { typed.parse::<DateTime>().ok().map(Some) };
@@ -1051,9 +1052,10 @@ fn field_caption(ui: &mut Ui, s: &str, color: Color32) {
     label(ui, pos2(r.left(), r.top() + 9.0), s, font(14.0), color, r.width(), 1);
 }
 
-/// The text field of a dialog, focused when `fresh`. True when Enter was pressed in it.
-fn text_field(ui: &mut Ui, th: &theme::Theme, value: &mut String, fresh: bool) -> bool {
-    let edit = egui::TextEdit::singleline(value).font(font(16.0)).margin(10.0).desired_width(f32::INFINITY);
+/// The text field of a dialog, focused when `fresh`. True when Enter was pressed in it, unless it has several `lines`.
+fn text_field(ui: &mut Ui, th: &theme::Theme, value: &mut String, fresh: bool, lines: bool) -> bool {
+    let edit = if lines { egui::TextEdit::multiline(value).desired_rows(1) } else { egui::TextEdit::singleline(value) };
+    let edit = edit.font(font(16.0)).margin(10.0).desired_width(f32::INFINITY);
     let edit = ui
         .scope(|ui| {
             let v = ui.visuals_mut();
@@ -1070,7 +1072,7 @@ fn text_field(ui: &mut Ui, th: &theme::Theme, value: &mut String, fresh: bool) -
     if fresh {
         edit.request_focus();
     }
-    edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
+    !lines && edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))
 }
 
 fn tab_name(tab: Tab) -> Msg {

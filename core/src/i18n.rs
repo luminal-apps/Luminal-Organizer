@@ -98,6 +98,7 @@ messages! {
     ClearDate: "Set to None", "Убрать дату и время";
     SelectGroupOrTask: "Select a group or task first", "Сначала выберите группу или задачу";
     Name: "Name", "Название";
+    NameContent: "Name/content", "Название/содержание";
     Save: "Save", "Сохранить";
     Theme: "Color theme", "Цветовая тема";
     Language: "Language", "Язык";
