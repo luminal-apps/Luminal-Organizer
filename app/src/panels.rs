@@ -92,6 +92,21 @@ pub fn text(ui: &Ui, s: &str, font: FontId, color: Color32, width: f32, rows: us
     ui.painter().layout_job(job)
 }
 
+/// Text at the right end of a row, placed by its right middle, on a plate if it has a colour. Returns where the space
+/// before it ends.
+fn end_text(ui: &Ui, end: Pos2, s: &str, ink: Color32, plate: Option<Color32>) -> f32 {
+    let g = text(ui, s, font(13.0), ink, 120.0, 1);
+    let place = Rect::from_min_size(pos2(end.x - g.size().x, end.y - g.size().y / 2.0), g.size());
+    let mut left = place.left() - 8.0;
+    if let Some(fill) = plate {
+        // Around the text, which stays in line with that of the other rows.
+        ui.painter().rect_filled(place.expand2(vec2(5.0, 3.0)), 2.0, fill);
+        left -= 5.0;
+    }
+    ui.painter().galley(place.min, g, ink);
+    left
+}
+
 /// Text placed by its left middle.
 pub fn label(ui: &Ui, at: Pos2, s: &str, font: FontId, color: Color32, width: f32, rows: usize) {
     let g = text(ui, s, font, color, width, rows);
@@ -431,7 +446,7 @@ impl App {
         let row = ui.interact(r, Id::unique(("row", item)), Sense::click());
 
         // What the row says, copied out so that the taps below can change the document.
-        let mut date_label = None;
+        let mut date = None;
         let (name, side, open, indent, color_label) = match item {
             Item::Group(id) => {
                 let Some(g) = self.doc.group(id) else { return false };
@@ -444,13 +459,8 @@ impl App {
             }
             Item::Task(id) => {
                 let Some(t) = self.doc.task(id) else { return false };
-                if let Some(when) = t.when {
-                    date_label = clock::nearness(when);
-                    // The colour changes as time passes.
-                    ui.ctx().request_repaint_after(clock::until_next_minute());
-                }
-                let when = t.when.map(|w| date_time(lang, self.doc.settings.time_format, w, false));
-                (brief(&t.title), when, None, 22.0, self.doc.label(id))
+                date = t.when;
+                (brief(&t.title), None, None, 22.0, self.doc.label(id))
             }
         };
 
@@ -466,18 +476,10 @@ impl App {
         let mut x = left;
         let mut right = r.right() - 12.0;
         if let Some(side) = side {
-            let plate = date_label.map(|label| theme::row_label(label, &th));
-            let ink = plate.map_or(th.muted, theme::ink_on);
-            let g = text(ui, &side, font(13.0), ink, 120.0, 1);
-            right -= g.size().x;
-            let place = Rect::from_min_size(pos2(right, mid - g.size().y / 2.0), g.size());
-            if let Some(fill) = plate {
-                // Around the text, which stays in line with that of the other rows.
-                ui.painter().rect_filled(place.expand2(vec2(5.0, 3.0)), 2.0, fill);
-                right -= 5.0;
-            }
-            ui.painter().galley(place.min, g, ink);
-            right -= 8.0;
+            right = end_text(ui, pos2(right, mid), &side, th.muted, None);
+        }
+        if let Some(when) = date {
+            right = self.date_plate(ui, pos2(right, mid), when);
         }
         // Only groups fold.
         if let Some(open) = open {
@@ -584,6 +586,17 @@ impl App {
     }
 
     /// The deleted tasks, the latest on top. A tap puts one back, and holding one checks a range.
+    /// The date of a task at the right end of its row, on a plate that says how near it is. Returns where the space
+    /// for the name ends.
+    fn date_plate(&self, ui: &Ui, end: Pos2, when: DateTime) -> f32 {
+        let th = self.theme();
+        // The colour changes as time passes.
+        ui.ctx().request_repaint_after(clock::until_next_minute());
+        let plate = clock::nearness(when).map(|label| theme::row_label(label, &th));
+        let s = date_time(self.lang(), self.doc.settings.time_format, when, false);
+        end_text(ui, end, &s, plate.map_or(th.muted, theme::ink_on), plate)
+    }
+
     fn history(&mut self, ui: &mut Ui, r: Rect) {
         if self.doc.history.is_empty() {
             self.empty(ui, r, Msg::HistoryEmpty);
@@ -613,7 +626,11 @@ impl App {
                     }
                     checkbox(ui, check_area.center(), self.checked.contains(&id), th.edge);
                     let x = r.left() + 50.0;
-                    label(ui, pos2(x, r.center().y), &brief(&deleted.task.title), font(15.0), th.text, r.right() - 12.0 - x, 2);
+                    let mut end = pos2(r.right() - 12.0, r.center().y);
+                    if let Some(when) = deleted.task.when {
+                        end.x = self.date_plate(ui, end, when);
+                    }
+                    label(ui, pos2(x, end.y), &brief(&deleted.task.title), font(15.0), th.text, end.x - x, 2);
                     // The second tap of a double tap lands on the row that moved up: leave that one alone.
                     if row.clicked() && !row.double_clicked() {
                         restore = Some(id);
