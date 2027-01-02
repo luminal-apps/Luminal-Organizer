@@ -898,7 +898,7 @@ impl App {
                         self.set_time_format(value);
                     }
                 }
-                self.heading(ui, Msg::DaySchedule);
+                ui.add_space(12.0);
                 if self.panel_button(ui, self.t(Msg::ResetForm)).clicked() && self.dialog.is_none() {
                     self.dialog = Some(Dialog::ResetDay);
                 }

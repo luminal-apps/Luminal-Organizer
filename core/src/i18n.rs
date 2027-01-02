@@ -128,7 +128,7 @@ messages! {
     Added: "Added", "Добавлено";
     ReplaceTasks: "Replace tasks", "Замена задач";
     ReplaceTasksQuestion: "This group already has these tasks. Delete them and add the new ones?", "В этой группе уже есть эти задачи. Удалить их и добавить новые?";
-    ResetForm: "Reset to defaults", "Вернуть исходные значения";
+    ResetForm: "Reset day schedule form", "Сбросить форму расписания дня";
     Reset: "Reset", "Сбросить";
     ResetQuestion: "Reset the intervals, checkboxes and group of the day schedule? Tasks are not changed.", "Сбросить интервалы, галочки и группу в расписании дня? Задачи не изменятся.";
     ResetDone: "Day schedule reset", "Расписание дня сброшено";
